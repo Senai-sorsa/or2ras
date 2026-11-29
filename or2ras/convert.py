@@ -19,7 +19,7 @@ from pathlib import Path
 
 from .cdx1 import RasDesign, write_string
 from .decisions import Choice, Decision, Resolver
-from .gui_rules import gui_violations
+from .gui_rules import gui_edit_traps, gui_violations
 from .issues import IssueLog
 from .ork import OrkRocket, load
 from .steps.common import (  # noqa: F401  re-exported: callers and tests import them from here
@@ -102,8 +102,9 @@ class _Converter(NoseMixin, BodyMixin, FinCanMixin, AttachMixin, FinsMixin, Stag
         self.shape_dv: list[tuple[str, str, str, float, str]] = []  # (name, shape, written as, V_RAS - V_OR in^3, fix)
 
     def _tiny_overhangs(self, parts: list) -> None:
-        """A fin trailing edge a hair past its part's aft end blocks a following Transition / FinCan / Booster in RAS's
-        GUI (guide §2.2.7, §3.3). Kept exact by default (geometry first); snapping flush is a warned option (G4)."""
+        """A fin trailing edge a hair past its part's aft end, before a Transition / FinCan / Booster: the file opens and
+        runs, but RAS's Edit dialog for those fins keeps OK disabled until the overhang is 0 (user GUI check G4). Kept
+        exact by default (geometry first); snapping flush is a warned option for users who will edit in the GUI."""
         for prev, nxt in zip(parts, parts[1:]):
             f = prev.fin
             over = f.chord - f.location if f is not None else 0.0
@@ -111,11 +112,12 @@ class _Converter(NoseMixin, BodyMixin, FinCanMixin, AttachMixin, FinsMixin, Stag
                 continue
             pick = self.ask("fin-overhang", prev.source, f"fins on '{prev.source}' overhang its aft end by {over:.4f} in "
                             f"({over * 25.4:.2f} mm), right in front of a {nxt.kind}",
-                            "RASAero's GUI disables a Transition / FinCan / Booster behind any fin overhang (guide "
-                            "§2.2.7) and may refuse to build this file; OpenRocket draws it exactly.", [
-                                Choice("keep", "Keep the overhang (exact)", "the GUI may not build the next part"),
+                            "RASAero opens and runs the file, but its Edit dialog for these fins keeps OK disabled "
+                            "while any overhang sits in front of a Transition / FinCan / Booster (guide §2.2.7, G4).", [
+                                Choice("keep", "Keep the overhang (exact)", "the fins cannot be re-saved from RAS's "
+                                       "Edit dialog"),
                                 Choice("flush", "Snap the fins flush (non-recommended)",
-                                       f"moves the fins {over:.4f} in forward so the GUI can build the {nxt.kind}")],
+                                       f"moves the fins {over:.4f} in forward so they can be edited in RAS's GUI")],
                             "keep")
             if pick == "flush":
                 f.location = f.chord
@@ -158,10 +160,12 @@ class _Converter(NoseMixin, BodyMixin, FinCanMixin, AttachMixin, FinsMixin, Stag
         nest = parts[-1] if len(stages) > 1 and parts[-1].kind == "BoatTail" else None
         if nest:
             aft_d = nest.diameter  # RAS nests the tail in the booster; its shoulder starts from the tube (#34)
-        for i, group in enumerate(stages[1:], 1):
-            st = group[0] if len(group) == 1 else replace(  # merged lowest stages: one booster of all their parts
-                group[0], name=" + ".join(g.name for g in group), body=[c for g in group for c in g.body])
-            b, aft_d = self._booster(st, aft_d, i, last=i == len(stages) - 1)
+        merged = [group[0] if len(group) == 1 else replace(  # merged lowest stages: one booster of all their parts
+            group[0], name=" + ".join(g.name for g in group), body=[c for g in group for c in g.body])
+            for group in stages[1:]]
+        for i, st in enumerate(merged, 1):
+            nxt = self._booster_d(merged[i]) if i < len(merged) else None
+            b, aft_d = self._booster(st, aft_d, i, last=i == len(stages) - 1, next_d=nxt)
             boosters += b
         self._overhang_note(parts[-1], "the sustainer's")
         self._shape_notes(parts)
@@ -189,7 +193,9 @@ class _Converter(NoseMixin, BodyMixin, FinCanMixin, AttachMixin, FinsMixin, Stag
         # user 11-29: a file RAS's GUI cannot open or build is not valid geometry; RAS loads a CDX1 without
         # re-validating it (guide §4), so check the guide's GUI rules here (open points: RAS_GEOMETRY_QUESTIONS.md)
         for v in gui_violations(design):
-            self.log.add("major", "RAS GUI", f"RAS's GUI may refuse or not build this: {v}")
+            self.log.add("major", "RAS GUI", f"RAS's GUI blocks or changes this: {v}")
+        for v in gui_edit_traps(design):
+            self.log.add("warn", "RAS GUI edit", v)
         for p in parts:
             self.mapping.append((p.kind, p.source))
         return design, ("stack" if boosters else "sustainer")

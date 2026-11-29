@@ -5,7 +5,7 @@ from dataclasses import replace
 import pytest
 
 from or2ras.cdx1 import RasDesign, RasFin, RasPart
-from or2ras.gui_rules import gui_violations
+from or2ras.gui_rules import gui_edit_traps, gui_violations
 
 F = RasFin(4, 6, 4, 3, 3, 0.2, 6)  # flush with the aft end: Location == chord
 
@@ -26,6 +26,10 @@ def bad(*parts, **design) -> list[str]:
     return gui_violations(RasDesign(list(parts), **design))
 
 
+def traps(*parts, **design) -> list[str]:
+    return gui_edit_traps(RasDesign(list(parts), **design))
+
+
 def test_clean_rocket_has_no_violation():
     assert bad(N(), T(fin=F)) == []
     assert bad(N(), T(fin=F), B(), B(boattail_length=3, rear_diameter=3)) == []
@@ -37,28 +41,60 @@ def test_clean_rocket_has_no_violation():
     ((N(), T(), RasPart("BoatTail", 3, 4, rear_diameter=3), RasPart("BoatTail", 3, 3, rear_diameter=2)),
      "only one Boattail"),
     ((N(), T(fin=F), B(), B(), B()), "3 Boosters"),
-    ((N(), T(fin=F), B(), T()), "nothing but a Booster can follow a Booster"),
-    ((N(), T(fin=F), B(), RasPart("BoatTail", 3, 4, rear_diameter=3)), "nothing but a Booster"),
+    ((N(), T(fin=F), B(), RasPart("FinCan", 2, 4.4, inside_diameter=4, shoulder_length=1, fin=F)), "nothing but a Booster can follow a Booster"),
+    ((N(), T(fin=F), B(), RasPart("BoatTail", 3, 4, rear_diameter=3), B()), "nothing but a Booster"),
+    ((N(), T(fin=F), B(), RasPart("BoatTail", 3, 4, rear_diameter=3), B()), "leaves out of the Booster's Location"),
+    ((N(), T(fin=F), B(), RasPart("Transition", 3, 4, rear_diameter=5), RasPart("FinCan", 2, 4.4, inside_diameter=4, shoulder_length=1, fin=F)), "nothing but a Booster"),
     ((N(), T(), RasPart("BoatTail", 3, 4, rear_diameter=3), T(d=3)), "only a Booster can follow the Boattail"),
     ((N(), RasPart("Transition", 3, 4, rear_diameter=3, lug_diameter=0.2)), "cannot carry launch guides"),
     ((N(), T(lug_diameter=0.2, rail_diameter=0.3)), "one launch-guide type"),
-    ((N(), T(fin=replace(F, location=4)), RasPart("Transition", 3, 4, rear_diameter=3)), "overhanging 2.0000"),
     ((N(), T(), RasPart("Transition", 3, 4, rear_diameter=0)), "rear diameter must be > 0"),
     ((N(), T(), RasPart("BoatTail", 3, 4, rear_diameter=3.9995)), "front - 0.001"),
     ((N(), T(), RasPart("BoatTail", 3, 4, rear_diameter=0)), "front - 0.001"),
     ((N(), T(), RasPart("BoatTail", 3, 4, rear_diameter=3, lug_diameter=0.2)), "cannot carry launch guides"),
     ((RasPart("NoseCone", 1.5, 4, shape="Elliptical"), T()), "Elliptical L < D/2"),
     ((N(blunt_radius=2.5), T()), "tip radius"),
-    ((N(), T(L=0.00001)), "shows as 0"),
     ((N(), T(fin=F), B(d=3)), "narrower than the stage ahead"),
     ((N(), T(fin=F), B(d=5)), "needs a transition length > 0"),
     ((N(), T(fin=F), RasPart("Booster", 30, 4)), "a Booster needs fins"),
-    ((N(), T(fin=replace(F, location=4)), T(L=1.5, fin=replace(F, chord=1, location=1))), "inside the 2.0000 in overhang"),
-    ((N(), T(fin=replace(F, location=4)), T(L=20, fin=replace(F, location=19))), "inside the 2.0000 in overhang"),
 ])
 def test_topology_and_part_rules(parts, needle):
     out = bad(*parts)
     assert any(needle in m for m in out), out
+
+
+@pytest.mark.parametrize("parts,needle", [
+    ((N(), T(fin=replace(F, location=4)), RasPart("Transition", 3, 4, rear_diameter=3)), "overhanging 2.0000"),
+    ((N(), T(fin=replace(F, location=4)), B()), "overhanging 2.0000"),
+    ((N(), T(L=0.00001)), "rounds to 0"),
+    ((N(), T(fin=replace(F, location=4)), T(L=1.5, fin=replace(F, chord=1, location=1))), "inside the 2.0000 in overhang"),
+    ((N(), T(fin=replace(F, location=4)), T(L=20, fin=replace(F, location=19))), "inside the 2.0000 in overhang"),
+])
+def test_edit_traps_open_but_lock_a_dialog(parts, needle):
+    """user GUI checks G4, G7, G9, G13: these open, save and compute as written; only an Edit dialog locks"""
+    assert bad(*parts) == []
+    out = traps(*parts)
+    assert any(needle in m for m in out), out
+
+
+def test_tails_after_the_last_booster_are_valid():
+    """user GUI checks G2 / G3 / G14: a BoatTail or a flare Transition after the last Booster opens, edits and
+    computes; a finned BodyTube after a Booster opens and is part of that booster's stage (G14b)"""
+    bt = RasPart("BoatTail", 3, 4, rear_diameter=3)
+    flare = RasPart("Transition", 3, 4, rear_diameter=5)
+    for parts in [(N(), T(fin=F), B(), bt), (N(), T(fin=F), B(), B(), bt), (N(), T(fin=F), B(), flare),
+                  (N(), T(fin=F), B(), flare, B(d=5)), (N(), T(fin=F), B(), B(), flare),
+                  (N(), T(fin=F), B(), T(fin=F)), (N(), T(fin=F), B(), T(fin=F), B()),
+                  (N(), T(fin=F), B(), B(), T(fin=F), bt), (N(), T(fin=F), B(), flare, T(d=5, fin=F))]:
+        assert bad(*parts) == [] and traps(*parts) == [], parts
+
+
+def test_boattail_fin_overhang_past_the_rear():
+    """G11: fins on a Boattail are fine within it; RAS extrapolates the taper for an overhang past its rear"""
+    bt = lambda f: RasPart("BoatTail", 6, 4, rear_diameter=3, fin=f)
+    assert bad(N(), T(), bt(replace(F, chord=4, location=4))) == []
+    assert any("G11" in m for m in bad(N(), T(), bt(replace(F, chord=4, location=3))))
+    assert any("G5" in m for m in bad(N(), T(), bt(replace(F, chord=4, location=6.5))))
 
 
 def test_wider_booster_with_shoulder_and_boattail_skip_are_fine():
@@ -121,7 +157,7 @@ def test_examples_convert_gui_clean():
     from or2ras.convert import convert_file
     from or2ras.decisions import Resolver
     from or2ras.issues import IssueLog
-    known = {"Pods--powered with recovery deployment"}  # Q-G3: 0.004 in fin overhang before the Booster
+    known: set[str] = set()  # Pods' 0.004 in fin overhang before its Booster is an edit trap, not a violation (G4)
     ex = sorted(Path(__file__).parent.joinpath("fixtures").glob("**/*.ork"))
     if not ex:
         pytest.skip("no example .ork fixtures")
@@ -145,12 +181,12 @@ def test_tiny_fin_overhang_before_a_booster_kept_or_snapped():
     r = convert_file(f, Resolver("recommended", {}), log)
     fin = r.design.parts[2].fin
     assert 0 < fin.chord - fin.location <= 0.01
-    assert any(i.component == "RAS GUI" and "overhanging" in i.message for i in log.issues)
+    assert any(i.component == "RAS GUI edit" and i.level == "warn" and "overhanging" in i.message for i in log.issues)
     key = next(k for k, v in decided(r).items() if k.startswith("fin-overhang:") and v == "keep")
     log2 = IssueLog(echo=False)
     fin2 = convert_file(f, Resolver("recommended", {key: "flush"}), log2).design.parts[2].fin
     assert fin2.location == fin2.chord
-    assert not [i for i in log2.issues if i.component == "RAS GUI"]
+    assert not [i for i in log2.issues if i.component.startswith("RAS GUI")]
     assert any("G4" in i.message and i.level == "warn" for i in log2.issues)
 
 
@@ -159,4 +195,4 @@ def test_large_overhang_is_not_offered_flush():
     r = conv(doc(stage(nose() + tube(children=trap(method="bottom", off=0.01)), "S"),
                  stage(tube(L=0.3, children=trap(name="BF")), "B")))
     assert not any(k.startswith("fin-overhang") for k in decided(r))
-    assert any(i.component == "RAS GUI" and "overhanging" in i.message for i in r.issues.issues)
+    assert any(i.component == "RAS GUI edit" and "overhanging" in i.message for i in r.issues.issues)

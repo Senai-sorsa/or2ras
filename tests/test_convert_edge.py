@@ -7,6 +7,7 @@ import pytest
 
 from or2ras.cdx1 import read_string
 from or2ras.decisions import DecisionError
+from or2ras.gui_rules import gui_violations
 from or2ras.oracles import ras_available
 
 from .conftest import IN, body, conv, decided, doc, freeform, lug, msgs, nose, rail, stage, transition, trap, tube
@@ -243,12 +244,6 @@ def test_rail_buttons_map_to_one_guide_entry(D, H, level):
     assert sum(f"dCD {dcd:.3f}" in m and "rail guide" in m for m in msgs(r, level)) == 1
 
 
-def test_rail_buttons_and_lug_on_one_tube_share_the_part():
-    r = conv(simple(trap() + rail() + lug()))
-    tubes = [p for p in r.design.parts if p.kind == "BodyTube"]
-    assert len(tubes) == 1 and tubes[0].rail_diameter > 0 and tubes[0].lug_diameter > 0
-
-
 def test_canards_and_main_fins_split_tube():
     r = conv(simple(trap(name="Main") + trap(name="Canard", method="top", off=0.05, cr=0.06, ct=0.03, s=0.03)))
     tubes = [p for p in r.design.parts if p.kind == "BodyTube"]
@@ -294,6 +289,23 @@ def test_tube_fins_default_to_planar_fins_of_the_same_size():
 def test_tube_fins_have_no_lift_sized_standin():
     with pytest.raises(DecisionError):
         conv(simple(_tf()), {"tube-fins:TF": "standin"})
+
+
+def test_booster_only_tube_fins_offer_no_drop():
+    """fuzz 11-29: a booster whose only fins are tube fins was offered 'drop', which always fails (finless booster)"""
+    sus = stage(nose() + tube(children=trap()), "Sust")
+    r = conv(doc(sus, stage(tube(L=0.3, children=_tf()), "B")), {"stages": "boosters"})
+    d = next(x for x in r.decisions if x.id == "tube-fins:TF")
+    assert [c.key for c in d.choices] == ["same"] and r.ok and r.design.parts[-1].fin.count == 6
+    with pytest.raises(DecisionError):
+        conv(doc(sus, stage(tube(L=0.3, children=_tf()), "B")), {"stages": "boosters", "tube-fins:TF": "drop"})
+    # with planar fins beside them the tube fins may still be dropped
+    r = conv(doc(sus, stage(tube(L=0.3, children=trap(name="F") + _tf()), "B")), {"stages": "boosters"})
+    assert "drop" in [c.key for c in next(x for x in r.decisions if x.id == "tube-fins:TF").choices]
+    # two tube-fin sets only: the first is locked, dropping the second still leaves the booster finned
+    tf2 = _tf(L=0.05).replace("<name>TF</name>", "<name>TF2</name>")
+    r = conv(doc(sus, stage(tube(L=0.3, children=_tf() + tf2), "B")), {"stages": "boosters", "tube-fins:TF2": "drop"})
+    assert r.ok and r.design.parts[-1].kind == "Booster" and r.design.parts[-1].fin.count == 6
 
 
 def test_tube_fins_drop_choice():
@@ -346,23 +358,24 @@ def test_booster_shoulder_is_outside_length():
 
 
 def test_booster_tail_becomes_trailing_boattail():
-    """probed #19: Booster boattail fields are aero-ignored and a BoatTail part after the last Booster is modelled,
-    but nothing can follow a Booster in the GUI (guide §2.2.6), so the fields are the default (user 11-29 rule)."""
+    """probed #19: Booster boattail fields are aero-ignored and a BoatTail part after the last Booster is modelled.
+    User GUI checks 11-29: both open and save (G1, G2), so the modelled BoatTail part is the default; the fields add
+    no length in RAS (G8) and are the warned alternative."""
     xml = doc(stage(nose() + tube(children=trap()), "Sust"),
               stage(tube(L=0.5, children=trap(name="BF", method="bottom", off=0.0)) + transition(L=0.06, R1=0.035),
                     "Boost"))
-    d = conv(xml)
-    assert decided(d)["booster-tail:Boost"] == "booster-fields"
+    assert decided(conv(xml))["booster-tail:Boost"] == "boattail-part"
+    d = conv(xml, {"booster-tail:Boost": "booster-fields"})
     b = d.design.parts[-1]
     assert b.kind == "Booster" and b.length == pytest.approx(0.5 / IN)
     assert b.boattail_length == pytest.approx(0.06 / IN) and b.rear_diameter == pytest.approx(0.07 / IN)
     assert b.fin.location == pytest.approx(b.fin.chord)
     back = read_string(d.xml).parts[-1]
     assert back.boattail_length == pytest.approx(0.06 / IN, abs=1e-5) and back.rear_diameter == pytest.approx(0.07 / IN, abs=1e-5)
-    assert any("#19" in m and "ignore" in m for m in msgs(d, "warn"))
-    from or2ras.gui_rules import gui_violations
-    assert gui_violations(d.design) == []
-    r = conv(xml, {"booster-tail:Boost": "boattail-part"})
+    assert any("#19" in m and "ignore" in m and "G8" in m for m in msgs(d, "warn"))
+    from or2ras.gui_rules import gui_edit_traps, gui_violations
+    assert gui_violations(d.design) == [] and gui_edit_traps(d.design) == []
+    r = conv(xml)
     kinds = [p.kind for p in r.design.parts]
     assert kinds[-2:] == ["Booster", "BoatTail"]
     b, bt = r.design.parts[-2:]
@@ -370,34 +383,69 @@ def test_booster_tail_becomes_trailing_boattail():
     assert bt.length == pytest.approx(0.06 / IN) and bt.rear_diameter == pytest.approx(0.07 / IN)
     assert b.fin.location == pytest.approx(b.fin.chord)  # measured from the cylinder's aft end, not the tail's
     assert read_string(r.xml).parts[-1].kind == "BoatTail"
+    assert gui_violations(r.design) == [] and gui_edit_traps(r.design) == []  # G2
+    assert any("G2" in m and "Location skips" in m for m in msgs(r, "warn"))
 
 
 def test_booster_flare_becomes_trailing_transition():
     """probed #60: a flare at the last booster's end; a Transition after the Booster runs in the engine (exact
-    geometry) but the GUI cannot insert it, so cylinder is the default (user 11-29 GUI-validity rule)."""
+    geometry). User GUI check 11-29 (G3): it opens, computes and saves, so it is the default."""
     xml = doc(stage(nose() + tube(children=trap()), "Sust"),
               stage(tube(L=0.5, children=trap(name="BF")) + transition(L=0.06, R0=0.05, R1=0.1), "Boost"))
-    assert decided(conv(xml))["booster-flare:Boost"] == "cylinder"
-    r = conv(xml, {"booster-flare:Boost": "transition"})
+    assert decided(conv(xml))["booster-flare:Boost"] == "transition"
+    r = conv(xml)
     b, tr = r.design.parts[-2:]
     assert (b.kind, tr.kind) == ("Booster", "Transition")
     assert b.length == pytest.approx(0.5 / IN) and tr.length == pytest.approx(0.06 / IN)
     assert tr.rear_diameter == pytest.approx(0.2 / IN) and b.fin.location == pytest.approx(b.fin.chord)
     assert tr.location == pytest.approx(b.location + b.length)
-    assert any("#60" in m for m in msgs(r, "warn"))
+    assert any("#60" in m and "G3" in m for m in msgs(r, "warn"))
+    from or2ras.gui_rules import gui_violations
+    assert gui_violations(r.design) == []
     parts = read_string(r.xml).parts
     assert parts[-1].kind == "Transition" and parts[-1].rear_diameter == pytest.approx(0.2 / IN, abs=1e-5)
-    c = conv(xml)
+    c = conv(xml, {"booster-flare:Boost": "cylinder"})
     assert c.design.parts[-1].kind == "Booster" and c.design.parts[-1].length == pytest.approx(0.56 / IN)
     assert any("flare" in m and "dropped" in m for m in msgs(c, "warn"))
 
 
-def test_inner_booster_flare_warns():
+def test_inner_booster_flare_kept_as_transition():
+    """user GUI check G15 (11-29): Booster, flare Transition, Booster opens; booster 2's Prev. Stage Diameter is the
+    flare's rear and its OD is kept, so it needs no shoulder. Engine: = single-body twin (#62 case 4)."""
+    boost = lambda n, R=0.05, extra="": stage(tube(L=0.3, R=R, children=trap(name=n)) + extra, n)
+    xml = doc(stage(nose() + tube(children=trap()), "Sust"),
+              boost("B1", extra=transition(L=0.04, R0=0.05, R1=0.07)), boost("B2", R=0.07))
+    r = conv(xml, {"stages": "boosters"})
+    assert decided(r)["booster-flare:B1"] == "transition"
+    b1, tr, b2 = r.design.parts[-3:]
+    assert [b1.kind, tr.kind, b2.kind] == ["Booster", "Transition", "Booster"]
+    assert tr.rear_diameter == pytest.approx(0.14 / IN) and b2.diameter == pytest.approx(0.14 / IN)
+    assert b2.shoulder_length == 0 and b1.length == pytest.approx(0.3 / IN)
+    assert tr.location == pytest.approx(b1.location + b1.length) and b2.location == pytest.approx(tr.location + tr.length)
+    assert any("G15" in m for m in msgs(r, "warn"))
+    from or2ras.gui_rules import gui_edit_traps, gui_violations
+    assert gui_violations(r.design) == [] and gui_edit_traps(r.design) == []
+    back = read_string(r.xml).parts
+    assert [p.kind for p in back][-3:] == ["Booster", "Transition", "Booster"]
+    c = conv(xml, {"stages": "boosters", "booster-flare:B1": "cylinder"})
+    assert [p.kind for p in c.design.parts][-2:] == ["Booster", "Booster"]
+    assert c.design.parts[-2].length == pytest.approx(0.34 / IN)
+    assert any("flare" in m and "plain cylinder" in m for m in msgs(c, "warn"))
+
+
+def test_inner_booster_flare_into_narrower_booster():
+    """flare wider than booster 2: a Transition would leave booster 2 narrower than the stage ahead (G6 violation),
+    so the cylinder is recommended there; the Transition stays a choice and gets the G6 shoulder and violation"""
     boost = lambda n, extra="": stage(tube(L=0.3, children=trap(name=n)) + extra, n)
-    r = conv(doc(stage(nose() + tube(children=trap()), "Sust"),
-                 boost("B1", transition(L=0.04, R0=0.05, R1=0.07)), boost("B2")), {"stages": "boosters"})
-    assert any("flare" in m and "plain cylinder" in m for m in msgs(r, "warn"))
-    assert [p.kind for p in r.design.parts][-2:] == ["Booster", "Booster"]
+    xml = doc(stage(nose() + tube(children=trap()), "Sust"),
+              boost("B1", transition(L=0.04, R0=0.05, R1=0.07)), boost("B2"))
+    from or2ras.gui_rules import gui_violations
+    r = conv(xml, {"stages": "boosters"})
+    assert decided(r)["booster-flare:B1"] == "cylinder"
+    assert [p.kind for p in r.design.parts][-2:] == ["Booster", "Booster"] and gui_violations(r.design) == []
+    t = conv(xml, {"stages": "boosters", "booster-flare:B1": "transition"})
+    assert [p.kind for p in t.design.parts][-3:] == ["Booster", "Transition", "Booster"]
+    assert t.design.parts[-1].shoulder_length > 0 and any("G6" in v for v in gui_violations(t.design))
 
 
 def test_stack_locations_are_cumulative_with_shoulder_and_tail():
@@ -406,8 +454,9 @@ def test_stack_locations_are_cumulative_with_shoulder_and_tail():
     xml = doc(stage(nose(L=0.3) + tube(L=0.8, children=trap()), "Sust"),
               stage(transition(L=0.05, R0=0.05, R1=0.07) + tube(L=0.5, R=0.07, children=trap(name="BF"))
                     + transition(L=0.06, R0=0.07, R1=0.05), "Boost"))
-    assert read_string(conv(xml).xml).parts[-1].boattail_length == pytest.approx(0.06 / IN, abs=1e-5)
-    parts = read_string(conv(xml, {"booster-tail:Boost": "boattail-part"}).xml).parts
+    fields = read_string(conv(xml, {"booster-tail:Boost": "booster-fields"}).xml).parts[-1]
+    assert fields.boattail_length == pytest.approx(0.06 / IN, abs=1e-5)
+    parts = read_string(conv(xml).xml).parts
     assert [p.kind for p in parts] == ["NoseCone", "BodyTube", "Booster", "BoatTail"]
     assert parts[1].location == pytest.approx(0.3 / IN)
     assert parts[2].location == pytest.approx(1.10 / IN)  # the shoulder's fore end (probed: sets its lift station)
@@ -440,8 +489,8 @@ def test_intermediate_booster_tail_dropped():
     boost = lambda n: stage(tube(L=0.3, children=trap(name=n)) + transition(L=0.04, R1=0.04), n)
     r = conv(doc(stage(nose() + tube(children=trap()), "Sust"), boost("B1"), boost("B2")), {"stages": "boosters"})
     kinds = [p.kind for p in r.design.parts]
-    assert kinds[-2:] == ["Booster", "Booster"] and r.design.parts[-1].boattail_length > 0
-    assert r.design.parts[-2].boattail_length == 0
+    assert kinds[-3:] == ["Booster", "Booster", "BoatTail"]  # only the last booster keeps its tail (G2)
+    assert r.design.parts[-3].boattail_length == 0 and r.design.parts[-2].boattail_length == 0
     assert any("dropped" in m and "next booster" in m for m in msgs(r, "warn"))
 
 
@@ -481,7 +530,11 @@ def test_more_than_two_boosters():
     assert [c.key for c in d.choices] == ["boosters", "merge"]
     b = conv(doc(*st), {"stages": "boosters"})
     assert len(b.design.boosters) == 2 and any("only 2 of 3" in m for m in msgs(b, "major"))
-    assert any("dropped: a RAS booster carries one fin set" in m for m in msgs(b, "major"))  # B2's fins: one kept
+    # merged B1+B2 fins one behind the other: the 2nd set on a BodyTube after Booster 2 (G14/G14b)
+    assert decided(b)["booster-fins:B1 + B2"] == "tube" and [p.kind for p in b.design.parts][-3:] == [
+        "Booster", "Booster", "BodyTube"] and b.design.parts[-1].fin is not None
+    k = conv(doc(*st), {"stages": "boosters", "booster-fins:B1 + B2": "drop"})
+    assert any("dropped: a RAS booster carries one fin set" in m for m in msgs(k, "major"))
     e = conv(doc(*st), {"stages": "merge"})
     end = lambda d: max(p.location + p.length + p.shoulder_length for p in d.parts)  # noqa: E731
     assert end(b.design) == pytest.approx(end(e.design))  # merging the lowest stages keeps the length
@@ -1045,20 +1098,54 @@ def test_zero_cant_and_fillet_are_silent():
     assert not any("cant" in m or "fillet" in m for m in msgs(r))
 
 
+def _guide_v(r):
+    return [m for m in gui_violations(r.design) if "launch guide" in m]
+
+
 def test_fincan_second_lug_and_rail_ride_on_the_tube_under_it():
     """probed 11-28: RAS lug drag is position-free, so a 2nd lug on the under-tube gives the same CD as on the can"""
-    kids = trap() + lug(name="L1", n=2) + lug(R=0.005, name="L2", off=0.2, n=2) + rail(name="R1") + rail(D=0.012, name="R2")
+    kids = trap() + lug(name="L1", n=2) + lug(R=0.005, name="L2", off=0.2, n=2)
     r = conv(doc(stage(nose() + tube(L=0.8, name="A") + tube(L=0.3, R=0.055, name="Can", children=kids))),
              {"step:Can": "fincan"})
     under, can = r.design.parts[-2:]
     assert under.kind == "BodyTube" and can.kind == "FinCan"
     assert can.lug_diameter > 0 and under.lug_diameter > 0 and under.lug_diameter != can.lug_diameter
-    assert can.rail_diameter > 0 and under.rail_diameter > 0
-    assert not [m for m in msgs(r, "warn") if "extras dropped" in m]
-    three = kids + lug(name="L3", off=0.25)
+    assert not [m for m in msgs(r, "warn") if "dropped" in m] and not _guide_v(r)
+    # guide §3.8 (one launch-guide type per part): lug on the can, rail on the tube under it; a 3rd entry is dropped
+    lr = trap() + lug(name="L1", n=2) + rail(name="R1")
+    r = conv(doc(stage(nose() + tube(L=0.8, name="A") + tube(L=0.3, R=0.055, name="Can", children=lr))),
+             {"step:Can": "fincan"})
+    under, can = r.design.parts[-2:]
+    assert (can.lug_diameter > 0 and not can.rail_diameter and under.rail_diameter > 0 and not under.lug_diameter
+            and not _guide_v(r))
+    three = kids + rail(name="R1")
     r3 = conv(doc(stage(nose() + tube(L=0.8, name="A") + tube(L=0.3, R=0.055, name="Can", children=three))),
               {"step:Can": "fincan"})
-    assert [m for m in msgs(r3, "warn") if "extras dropped" in m]
+    assert [m for m in msgs(r3, "warn") if "1 extra entry dropped" in m] and not _guide_v(r3)
+
+
+def test_lug_and_rail_on_one_tube_get_separate_parts():
+    """guide §3.8: a RAS part takes one launch-guide type; drag is position-free (#15), so the tube is split"""
+    r = conv(doc(stage(nose() + tube(L=0.6, children=trap() + lug(n=2) + rail()))))
+    tubes = [p for p in r.design.parts if p.kind == "BodyTube"]
+    assert len(tubes) == 2 and sum(p.length for p in tubes) == pytest.approx(0.6 / IN)
+    assert [bool(p.lug_diameter) for p in tubes] == [True, False] and [bool(p.rail_diameter) for p in tubes] == [False, True]
+    assert tubes[1].fin is not None and not gui_violations(r.design)
+
+
+def test_booster_lug_and_rail():
+    """guide §3.8 on a booster: the lug stays on the Booster, the rail goes on a G14 tube behind it, else dropped"""
+    sus = stage(nose() + tube(children=trap()), "Sust")
+    r = conv(doc(sus, stage(tube(L=0.6, children=trap(name="BF", cr=0.06, ct=0.03) + lug() + rail()), "B")),
+             {"stages": "boosters"})
+    b = r.design.parts[-1]
+    assert b.kind == "Booster" and b.lug_diameter > 0 and not b.rail_diameter and not gui_violations(r.design)
+    assert any("dropped" in m and "also has launch lug" in m for m in msgs(r, "warn"))
+    kids = trap(name="BF", cr=0.06, ct=0.03) + trap(name="Fwd", cr=0.04, ct=0.02, off=-0.3) + lug() + rail()
+    r = conv(doc(sus, stage(tube(L=0.6, children=kids), "B")), {"stages": "boosters"})
+    b, t = r.design.parts[-2:]
+    assert (b.kind, t.kind) == ("Booster", "BodyTube") and b.lug_diameter > 0 and t.rail_diameter > 0
+    assert not t.lug_diameter and not b.rail_diameter and not gui_violations(r.design)
 
 
 def _mismatch(choice=None, R0=0.06):
@@ -1116,3 +1203,80 @@ def test_zero_span_fin_set_is_dropped_as_major():
     r = conv(doc(stage(nose() + tube(L=0.5, name="A", children=trap(s=0.0)))))
     assert not [p for p in r.design.parts if p.fin]
     assert [m for m in msgs(r, "major") if "no area" in m]
+
+
+def test_booster_second_fin_set_on_trailing_tube():
+    """G14 (user GUI check 11-29: opens) + G14b (answer 11-29: RAS cuts stages only at Booster parts, so a finned
+    BodyTube after a Booster is part of that booster's stage and drops with it): fin sets one behind the other on a
+    booster each keep their station; the Booster ends at the aft set's root LE."""
+    fins = trap(name="Fwd", cr=0.1, off=-0.3) + trap(name="Aft", cr=0.2)
+    xml = doc(stage(nose() + tube(children=trap()), "Sust"), stage(tube(L=0.6, children=fins), "B"))
+    r = conv(xml, {"stages": "boosters"})
+    assert decided(r)["booster-fins:B"] == "tube"
+    b, t = r.design.parts[-2:]
+    assert [b.kind, t.kind] == ["Booster", "BodyTube"] and b.fin is not None and t.fin is not None
+    assert b.length == pytest.approx(0.4 / IN) and t.length == pytest.approx(0.2 / IN)
+    assert b.fin.location == pytest.approx(0.2 / IN) and b.fin.chord == pytest.approx(0.1 / IN)
+    assert t.fin.location == pytest.approx(0.2 / IN) and t.fin.chord == pytest.approx(0.2 / IN)
+    assert t.diameter == b.diameter and t.location == pytest.approx(b.location + b.length)
+    assert not any("dropped: a RAS booster" in m for m in msgs(r))
+    assert any("G14" in m for m in msgs(r, "warn"))
+    from or2ras.gui_rules import gui_edit_traps, gui_violations
+    assert gui_violations(r.design) == [] and gui_edit_traps(r.design) == []
+    back = read_string(r.xml).parts
+    assert [p.kind for p in back][-2:] == ["Booster", "BodyTube"] and back[-1].fin is not None
+    k = conv(xml, {"stages": "boosters", "booster-fins:B": "drop"})
+    assert [p.kind for p in k.design.parts][-1] == "Booster" and k.design.parts[-1].length == pytest.approx(0.6 / IN)
+    assert any("dropped: a RAS booster carries one fin set (kept 'Aft')" in m for m in msgs(k, "major"))
+
+
+def test_booster_overlapping_fin_sets_still_drop():
+    """overlapping fin sets cannot be cut apart: no G14 tube, the smaller set is dropped and the message says why"""
+    fins = trap(name="Fwd", cr=0.1, off=-0.15) + trap(name="Aft", cr=0.2)
+    r = conv(doc(stage(nose() + tube(children=trap()), "Sust"), stage(tube(L=0.6, children=fins), "B")),
+             {"stages": "boosters"})
+    assert "booster-fins:B" not in decided(r) and r.design.parts[-1].kind == "Booster"
+    assert any("kept 'Aft'" in m and "G14" in m for m in msgs(r, "major"))
+    # fuzz 11-29: a forward set reaching ahead of the booster's front would sit off the Booster (G5): drop instead
+    fins = trap(name="Fwd", cr=0.1, off=-0.55) + trap(name="Aft", cr=0.2)
+    r = conv(doc(stage(nose() + tube(children=trap()), "Sust"), stage(tube(L=0.6, children=fins), "B")),
+             {"stages": "boosters"})
+    from or2ras.gui_rules import gui_violations
+    assert "booster-fins:B" not in decided(r) and gui_violations(r.design) == []
+    # fuzz 11-29: the bigger set reaching ahead of the stage is not the one kept (it would break G5 on its own)
+    fins = trap(name="Big", cr=0.3, off=-0.45) + trap(name="Aft", cr=0.1)
+    r = conv(doc(stage(nose() + tube(children=trap()), "Sust"), stage(tube(L=0.6, children=fins), "B")),
+             {"stages": "boosters"})
+    assert any("kept 'Aft'" in m for m in msgs(r, "major")) and gui_violations(r.design) == []
+
+
+def test_booster_fin_tube_then_boattail_and_inner_booster():
+    """a finned tube before the last booster's BoatTail, and between two boosters (Location chains through it)"""
+    fins = trap(name="Fwd", cr=0.1, off=-0.3) + trap(name="Aft", cr=0.2)
+    tail = transition(L=0.1, R0=0.05, R1=0.04)
+    r = conv(doc(stage(nose() + tube(children=trap()), "Sust"), stage(tube(L=0.6, children=fins) + tail, "B")),
+             {"stages": "boosters"})
+    assert [p.kind for p in r.design.parts][-3:] == ["Booster", "BodyTube", "BoatTail"]
+    from or2ras.gui_rules import gui_violations
+    assert gui_violations(r.design) == []
+    r2 = conv(doc(stage(nose() + tube(children=trap()), "Sust"), stage(tube(L=0.6, children=fins), "B1"),
+                  stage(tube(L=0.3, children=trap(name="F2")), "B2")), {"stages": "boosters"})
+    ps = r2.design.parts
+    assert [p.kind for p in ps][-3:] == ["Booster", "BodyTube", "Booster"] and gui_violations(r2.design) == []
+    assert ps[-1].location == pytest.approx(ps[-2].location + ps[-2].length)
+
+
+def test_booster_fin_tube_equals_single_body_in_ras():
+    """engine 11-29: Booster + finned BodyTube (G14) in the stack config = the merged single body exactly
+    (M0.3 CD 1.9207, CNa 29.911, CP 55.044 both); dropping the 2nd fin set lost 29 % of CNa"""
+    from or2ras.oracles import RasHost, ras_available
+    if not ras_available():
+        pytest.skip("RASAero host not available")
+    fins = trap(name="Fwd", cr=0.1, off=-0.3) + trap(name="Aft", cr=0.2)
+    xml = doc(stage(nose() + tube(children=trap()), "Sust"), stage(tube(L=0.6, children=fins), "B"))
+    t, m = conv(xml, {"stages": "boosters"}), conv(xml, {"stages": "merge"})
+    with RasHost() as h:
+        a, b = h.aero(t.xml, (0.3, 1.5), config="stack"), h.aero(m.xml, (0.3, 1.5), config="sustainer")
+    for x, y in zip(a, b):
+        for key in ("cd", "cn_alpha_0_4_per_rad", "cp_in"):
+            assert x[key] == pytest.approx(y[key], rel=1e-5)

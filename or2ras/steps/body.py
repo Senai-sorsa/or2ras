@@ -229,7 +229,9 @@ class BodyMixin:
         """Cut a tube so that each RAS BodyTube carries at most one fin set, one lug and one rail guide."""
         src = "+".join(pc.names)
         fins_ = sorted(pc.fins, key=lambda g: g.le_x)
-        k = max(1, len(fins_), len(pc.lugs), len(pc.rails))
+        # guide §3.8 / Manual p.17 (rail, lug, shoe or none): one launch-guide type per part, so a lug and a rail guide get separate segments (RAS
+        # lug / rail drag is position-free, RAS_QUESTIONS #15)
+        k = max(1, len(fins_), len(pc.lugs) + len(pc.rails))
         cuts = [pc.x0]
         for a, b in zip(fins_, fins_[1:]):
             te = a.le_x + a.lead.length
@@ -257,7 +259,7 @@ class BodyMixin:
                 p.fin = self._fin(fins_[seg.index(j)], cuts[j + 1], d)
             if j < len(pc.lugs):
                 p.lug_diameter, p.lug_length = pc.lugs[j][:2]
-            if j < len(pc.rails):
-                p.rail_diameter, p.rail_height = pc.rails[j][:2]
+            elif j - len(pc.lugs) < len(pc.rails):
+                p.rail_diameter, p.rail_height = pc.rails[j - len(pc.lugs)][:2]
             out.append(p)
         return out

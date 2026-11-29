@@ -44,19 +44,21 @@ class FinCanMixin:
             p = RasPart("FinCan", _in(pc.length), d, inside_diameter=cur_d, shoulder_length=sh, source=src)
             p.offset = -p.length  # RAS's own default (a1.cs); drawing only, no aero effect (#9)
             p.fin = self._fin(pc.fins[0], pc.x1, d)
-            if pc.lugs:
-                p.lug_diameter, p.lug_length = pc.lugs[0][:2]
-            if pc.rails:
-                p.rail_diameter, p.rail_height = pc.rails[0][:2]
-            if len(pc.lugs) > 2 or len(pc.rails) > 2:
-                self.log.add("warn", src, "FinCan and the tube under it hold one lug and one rail guide each; "
-                             "extras dropped", impact="drag")
+            # guide §3.8: one launch-guide type per part; FinCan first, then the tube under it
+            guides = [("lug", g) for g in pc.lugs] + [("rail", g) for g in pc.rails]
+            if len(guides) > 2:
+                self.log.add("warn", src, "FinCan and the tube under it hold one launch-guide entry each (one type "
+                             f"per part, guide §3.8); {len(guides) - 2} extra entr{'y' if len(guides) == 3 else 'ies'} "
+                             "dropped", impact="drag")
             # probed (RAS_QUESTIONS #21): a FinCan is a sleeve over the aft end of the tube in front and adds no
             # length, so the tube it slides over is written out here
             under = RasPart("BodyTube", _in(pc.length), cur_d, source=f"{src} (tube under FinCan)")
             # probed 11-28: RAS lug/rail drag is position-free (#15), so a second one rides on the tube under the can
-            if len(pc.lugs) > 1: under.lug_diameter, under.lug_length = pc.lugs[1][:2]
-            if len(pc.rails) > 1: under.rail_diameter, under.rail_height = pc.rails[1][:2]
+            for part, (kind, g) in zip((p, under), guides):
+                if kind == "lug":
+                    part.lug_diameter, part.lug_length = g[:2]
+                else:
+                    part.rail_diameter, part.rail_height = g[:2]
             return [under, p], d
         L = ramp * IN
         tr = RasPart("Transition", ramp, cur_d, rear_diameter=d, source=f"{src} (step ramp)")

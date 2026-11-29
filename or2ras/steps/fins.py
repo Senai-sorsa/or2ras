@@ -75,7 +75,7 @@ class FinsMixin:
             out.append(new)
         return out
 
-    def _tube_fins(self, c: Comp) -> _FinGroup | None:
+    def _tube_fins(self, c: Comp, required: bool = False) -> _FinGroup | None:
         """RASAero has no tube fins. Recommended (user 11-28, geometry first): n planar fins of the same size -
         chord = tube length, span = tube diameter, thickness = tube wall; or drop. No lift-sized stand-in
         (geometry-first rule, 11-29)."""
@@ -98,7 +98,7 @@ class FinsMixin:
                         [Choice("same", f"{n} planar fins of the same size: chord {_in(L):.3f}, span "
                                 f"{_in(2 * ro):.3f} (tube diameter), thickness {_in(t):.3f} in (tube wall)",
                                 "geometry kept; a ring lifts about twice a flat fin of the same span, so RAS "
-                                "CNa will be lower than the real tubes'"), drop], "same")
+                                "CNa will be lower than the real tubes'")] + ([] if required else [drop]), "same")
         self.wet.append((2 * n * 2 * math.pi * ro * L, c.roughness))  # inside + outside of each tube
         if pick == "drop":
             self.log.add("major", c.name, "tube fins dropped: RASAero has no tube fins", impact="drag+stability",
@@ -109,7 +109,7 @@ class FinsMixin:
                      f"{_in(span):.3f} in = tube diameter, thickness = tube wall {_in(t):.3f} in); RAS treats "
                      "them as flat fins: a ring's extra lift, the tube interior and half the wetted area are "
                      "not modelled", impact="drag+stability")
-        return _FinGroup([c], n, c.x, finsmod.Trap(L, L, span, 0.0), thick)
+        return _FinGroup([c], n, c.x, finsmod.Trap(L, L, span, 0.0), thick, required=required)
 
     @staticmethod
     def _same_fins(a: Comp, b: Comp) -> bool:
