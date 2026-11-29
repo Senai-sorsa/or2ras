@@ -1,0 +1,48 @@
+<?xml version='1.0' encoding='utf-8'?>
+<openrocket version="1.10" creator="OpenRocket 24.12">
+  <rocket>
+    <name>Basic</name>
+    <referencetype>maximum</referencetype>
+    <subcomponents>
+      <stage>
+        <name>Sustainer</name>
+        <subcomponents>
+          <nosecone>
+            <name>Nose</name>
+            <finish>normal</finish>
+            <length>0.4</length>
+            <thickness>0.002</thickness>
+            <shape>haack</shape>
+            <shapeparameter>0.0</shapeparameter>
+            <aftradius>auto</aftradius>
+            <aftshoulderradius>0.0</aftshoulderradius>
+            <aftshoulderlength>0.0</aftshoulderlength>
+            <aftshoulderthickness>0.0</aftshoulderthickness>
+          </nosecone>
+          <bodytube>
+            <name>Body</name>
+            <finish>smooth</finish>
+            <length>1.2</length>
+            <thickness>0.002</thickness>
+            <radius>0.05</radius>
+            <subcomponents>
+              <trapezoidfinset>
+                <name>Fins</name>
+                <finish>polished</finish>
+                <axialoffset method="bottom">0.0</axialoffset>
+                <fincount>4</fincount>
+                <thickness>0.004</thickness>
+                <crosssection>square</crosssection>
+                <cant>0.0</cant>
+                <rootchord>0.2</rootchord>
+                <tipchord>0.08</tipchord>
+                <sweeplength>0.1</sweeplength>
+                <height>0.1</height>
+              </trapezoidfinset>
+            </subcomponents>
+          </bodytube>
+        </subcomponents>
+      </stage>
+    </subcomponents>
+  </rocket>
+</openrocket>

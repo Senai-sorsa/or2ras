@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.ruff_cache/
+.hypothesis/
+*.CDX1
+*.cdx1
+tools/rashost/
+tools/*/build/
+tests/fixtures/or_examples/

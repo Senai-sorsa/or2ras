@@ -1,0 +1,17 @@
+[project]
+name = "or2ras"
+version = "0.1.0"
+description = "Convert OpenRocket .ork designs into RASAero II .CDX1 files, explaining every compromise"
+requires-python = ">=3.10"
+dependencies = []  # converter is stdlib only; the oracles shell out to Java / rasaero-host.exe
+
+[project.optional-dependencies]
+test = ["pytest", "hypothesis"]
+
+[project.scripts]
+or2ras = "or2ras.cli:main"
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+addopts = "-p no:cacheprovider"
