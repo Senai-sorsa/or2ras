@@ -2,8 +2,9 @@
 
 import pytest
 
-from or2ras.cdx1 import FIN_COUNTS, NOSE_SHAPES, read_string
+from or2ras.cdx1 import FIN_COUNTS, NOSE_SHAPES, read_string, write_string
 from or2ras.convert import convert_file
+from or2ras.gui_rules import gui_violations
 
 from .conftest import EXAMPLES
 
@@ -44,11 +45,15 @@ def _check_rules(res):
 
 @pytest.mark.parametrize("path", EXAMPLES, ids=[p.stem for p in EXAMPLES])
 def test_example_converts(path):
-    res = convert_file(path, nozzle_in=1.0)
+    res = convert_file(path)
     assert res.ok, [i.line() for i in res.issues.issues if i.level == "error"]
     _check_rules(res)
     back = read_string(res.xml)
     assert [p.kind for p in back.parts] == [p.kind for p in res.design.parts]
+    # the file is a fixed point: reading it back and writing again gives the same bytes (nothing lost or
+    # re-rounded), and what RAS will read still passes the GUI rules
+    assert write_string(back) == res.xml
+    assert gui_violations(back) == []
     assert all(d.chosen == d.recommended for d in res.decisions)  # default mode takes the recommendation
     assert len({d.id for d in res.decisions}) == len(res.decisions)
 
@@ -65,12 +70,12 @@ def _ex(word):
 
 
 def test_three_stage_keeps_two_boosters():
-    res = convert_file(_ex("three"), nozzle_in=1.0)
+    res = convert_file(_ex("three"))
     assert len(res.design.boosters) == 2 and res.config == "stack"
 
 
 def test_pods_are_reported_dropped():
-    res = convert_file(_ex("pods"), nozzle_in=1.0)
+    res = convert_file(_ex("pods"))
     assert any("pod" in i.message.lower() or "parallel" in i.message.lower()
                for i in res.issues.issues if i.level == "major")
 
@@ -79,7 +84,7 @@ def test_tube_fins_reported():
     tubes = [p for p in EXAMPLES if "tube fin" in p.stem.lower()]
     if not tubes:
         pytest.skip("no tube-fin example")
-    res = convert_file(tubes[0], nozzle_in=1.0)
+    res = convert_file(tubes[0])
     assert any("tube fins" in i.message for i in res.issues.issues)
 
 

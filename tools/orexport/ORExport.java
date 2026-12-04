@@ -15,16 +15,33 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 
 public class ORExport {
-    public static void main(String[] args) throws Exception {
-        PrintStream err = System.err;
-        System.setOut(new PrintStream(System.err));
-        // same preset-DAO binding as ORProbe (the GUI binds it; core alone does not)
-        OpenRocketCore.initialize(new info.openrocket.core.plugin.PluginModule(), new com.google.inject.AbstractModule() {
+    // OpenRocket 24.12's CoreModule leaves the ComponentPresetDao interface unbound (only its GUI binds it), and designs
+    // that use parts-library presets need it to load; 26.11's CoreModule binds it itself (to its own preset provider),
+    // and a second binding is a Guice CreationException. So read this release's own CoreModule bindings and add the
+    // preset binding only where it is missing, instead of hard-coding which release does what.
+    static boolean coreBindsPresetDao() {
+        com.google.inject.Key<?> k = com.google.inject.Key.get(info.openrocket.core.database.ComponentPresetDao.class);
+        for (com.google.inject.spi.Element el : com.google.inject.spi.Elements.getElements(new info.openrocket.core.startup.CoreModule()))
+            if (el instanceof com.google.inject.Binding && ((com.google.inject.Binding<?>) el).getKey().equals(k)) return true;
+        return false;
+    }
+
+    static com.google.inject.Module presetDaoModule() {
+        return new com.google.inject.AbstractModule() {
             @Override protected void configure() {
                 bind(info.openrocket.core.database.ComponentPresetDao.class)
                     .to(info.openrocket.core.database.ComponentPresetDatabase.class);
             }
-        });
+        };
+    }
+
+    public static void main(String[] args) throws Exception {
+        PrintStream err = System.err;
+        System.setOut(new PrintStream(System.err));
+        // same initialisation as ORProbe: the preset DAO only where this release's core leaves it unbound
+        com.google.inject.Module plugins = new info.openrocket.core.plugin.PluginModule();
+        if (coreBindsPresetDao()) OpenRocketCore.initialize(plugins);
+        else OpenRocketCore.initialize(plugins, presetDaoModule());
         OpenRocketDocument doc = new GeneralRocketLoader(new File(args[0])).load();
         WarningSet w = new WarningSet();
         ErrorSet e = new ErrorSet();

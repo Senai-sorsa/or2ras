@@ -1,0 +1,14 @@
+00:58:30.880 [DatabaseLoadingThread] INFO info.openrocket.core.database.ComponentPresetDatabaseLoader -- Loading component presets from datafiles/components
+00:58:30.880 [DatabaseLoadingThread] INFO info.openrocket.core.database.MotorDatabaseLoader -- Starting reading serialized motor database
+00:58:30.902 [DatabaseLoadingThread] DEBUG info.openrocket.core.util.JarUtil -- Found jar file using codeSource
+00:58:30.902 [DatabaseLoadingThread] DEBUG info.openrocket.core.util.JarUtil -- Found jar file using codeSource
+00:58:30.944 [DatabaseLoadingThread] DEBUG info.openrocket.core.database.ComponentPresetDatabaseLoader -- loading from file: semroc.orc
+00:58:30.944 [DatabaseLoadingThread] DEBUG info.openrocket.core.database.MotorDatabaseLoader -- Reading motors from file datafiles\thrustcurves\thrustcurves.ser
+00:58:30.947 [DatabaseLoadingThread] DEBUG info.openrocket.core.preset.xml.OpenRocketComponentLoader -- Loading presets from file semroc.orc
+00:58:30.974 [main] INFO info.openrocket.core.startup.providers.TranslatorProvider -- Using default locale en_US
+00:58:31.028 [main] INFO info.openrocket.core.startup.providers.TranslatorProvider -- Set up translation for locale en_US, debug.currentFile=messages.properties
+00:58:31.489 [main] INFO info.openrocket.core.file.openrocket.importt.OpenRocketLoader -- Loading .ork file
+00:58:31.505 [DatabaseLoadingThread] INFO info.openrocket.core.database.MotorDatabaseLoader -- Ending reading serialized motor database, motorCount=1936
+00:58:31.529 [DatabaseLoadingThread] INFO info.openrocket.core.database.MotorDatabaseLoader -- Starting reading user-defined motors
+00:58:31.540 [DatabaseLoadingThread] INFO info.openrocket.core.database.MotorDatabaseLoader -- Ending reading user-defined motors, motorCount=1936
+00:58:31.896 [main] INFO info.openrocket.core.file.openrocket.importt.OpenRocketLoader -- Loading done

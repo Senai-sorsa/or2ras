@@ -1,8 +1,11 @@
 """gui_rules: the user's guide's RAS GUI geometry rules (rasaero_ii_geometry_rules_complete.md), one test per rule,
 plus every example rocket converting with no violation. User 11-29: what RAS's GUI cannot open is not valid geometry."""
+import re
 from dataclasses import replace
 
 import pytest
+from hypothesis import given, settings
+from hypothesis import strategies as st
 
 from or2ras.cdx1 import RasDesign, RasFin, RasPart
 from or2ras.gui_rules import gui_edit_traps, gui_violations
@@ -111,6 +114,7 @@ def test_wider_booster_with_shoulder_and_boattail_skip_are_fine():
     (replace(F, sweep=-2001), "sweep"),
     (replace(F, location=-0.5), "distance from base"),
     (replace(F, location=41), "distance from base"),
+    (replace(F, location=40), "equals the tube length"),  # GUI check 12-03: LE on the front end greys Save
     (replace(F, airfoil="Hexagonal", fx1=0.05, fx3=1), "Hexagonal needs"),  # LE < t/2
     (replace(F, airfoil="Hexagonal", fx1=3, fx3=2), "Hexagonal needs"),  # LE + TE > mean chord 4.5
     (replace(F, airfoil="Hexagonal Blunt Base", fx1=2.5), "Hexagonal Blunt Base"),
@@ -122,8 +126,15 @@ def test_fin_rules(fin, needle):
     assert any(needle in m for m in out), out
 
 
+def test_fins_on_a_boattail_front_end():
+    # GUI check 12-03 (btedge): a BoatTail greys Save with distance from base == its length too; 0.0001 in less saves
+    bt = lambda loc: RasPart("BoatTail", 3, 4, rear_diameter=3, fin=replace(F, location=loc, chord=2))
+    assert any("equals the tube length" in m for m in bad(N(), T(), bt(3)))
+    assert not bad(N(), T(), bt(2.9999))
+
+
 @pytest.mark.parametrize("fin", [
-    replace(F, count=3), replace(F, count=8), replace(F, location=40), replace(F, location=0),
+    replace(F, count=3), replace(F, count=8), replace(F, location=39.9999), replace(F, location=0),
     replace(F, airfoil="Hexagonal", fx1=0.1, fx3=0.1), replace(F, airfoil="Hexagonal", fx1=2.25, fx3=2.25),
     replace(F, airfoil="Hexagonal Blunt Base", fx1=2.25), replace(F, airfoil="Double Wedge", fx1=4.4),
     replace(F, airfoil="Rounded", le_radius=1.0),  # not a diamond: the LE radius rule does not apply
@@ -187,7 +198,7 @@ def test_tiny_fin_overhang_before_a_booster_kept_or_snapped():
     fin2 = convert_file(f, Resolver("recommended", {key: "flush"}), log2).design.parts[2].fin
     assert fin2.location == fin2.chord
     assert not [i for i in log2.issues if i.component.startswith("RAS GUI")]
-    assert any("G4" in i.message and i.level == "warn" for i in log2.issues)
+    assert any("flush with the aft end" in i.message and i.level == "warn" for i in log2.issues)
 
 
 def test_large_overhang_is_not_offered_flush():
@@ -196,3 +207,168 @@ def test_large_overhang_is_not_offered_flush():
                  stage(tube(L=0.3, children=trap(name="BF")), "B")))
     assert not any(k.startswith("fin-overhang") for k in decided(r))
     assert any(i.component == "RAS GUI edit" and "overhanging" in i.message for i in r.issues.issues)
+
+
+def test_transition_equal_to_the_diameter_ahead_errors():
+    # probed 11-29 (#64): exact equality -> "Value was either too large or too small for a Decimal"; 0.0001 runs
+    tr = RasPart("Transition", 3, 4, rear_diameter=4)
+    assert any("equals" in v for v in bad(N(), T(10), tr, T(30, fin=F)))
+    assert any("equals" in v for v in bad(N(), tr, T(30, fin=F)))  # right after the nose too
+    near = replace(tr, rear_diameter=4.00002)
+    assert not bad(N(), T(10), near, T(30, 4.00002, fin=F))
+    assert any("rounds it equal" in t for t in traps(N(), T(10), near, T(30, 4.00002, fin=F)))
+    assert not traps(N(), T(10), replace(tr, rear_diameter=4.0001), T(30, 4.0001, fin=F))
+
+
+@pytest.mark.parametrize("nose", [replace(N(), length=0), replace(N(), diameter=0)])
+def test_nose_needs_length_and_diameter(nose):
+    assert any("length and diameter must be > 0" in v for v in bad(nose, T(fin=F)))
+
+
+def test_read_string_keeps_transition_fore_diameter():
+    from or2ras.cdx1 import read_string, write_string
+    ps = [N(), T(10), RasPart("Transition", 3, 4, location=25, rear_diameter=5), T(30, 5, location=28, fin=F)]
+    back = read_string(write_string(RasDesign(ps))).parts[2]
+    assert (back.diameter, back.rear_diameter) == (4, 5)
+
+
+@pytest.mark.parametrize("kw, needle", [
+    (dict(lug_diameter=0.5), "full lug drag"), (dict(lug_length=6), "adds no drag"),
+    (dict(rail_diameter=0.4), "adds no drag"), (dict(rail_height=0.3), "adds no drag")])
+def test_half_filled_launch_guide_is_flagged(kw, needle):
+    # probed 11-29 (#65): lug drag uses only the OD; a rail with either size 0 adds nothing
+    assert any(needle in v for v in bad(N(), T(fin=F, **kw)))
+
+
+def test_complete_launch_guides_pass():
+    assert not bad(N(), T(fin=F, lug_diameter=0.5, lug_length=6))
+    assert not bad(N(), T(fin=F, rail_diameter=0.4, rail_height=0.3))
+
+
+def test_booster_right_behind_the_nose_is_fine():
+    """#62 + G16 (12-01 RAS GUI edit pass): the engine runs NoseCone -> Booster and the GUI opens, edits and saves it"""
+    assert bad(N(), B(fin=F)) == []
+    assert traps(N(), B(fin=F)) == traps(N(), T(fin=F), B(fin=F)) == []
+
+
+def test_booster_inherits_the_aft_diameter_not_the_widest():
+    """audit C7.1 / guide §2.3: a sustainer that narrows 4 -> 3 hands 3 in on, so a 3 in Booster is not narrower"""
+    narrowed = (N(), T(20), RasPart("Transition", 3, 4, rear_diameter=3), T(20, 3, fin=F))
+    assert bad(*narrowed, B(d=3)) == []
+    assert any("narrower than the stage ahead 3.0000" in v for v in bad(*narrowed, B(d=2.5)))
+
+
+def test_overhang_across_a_short_finless_tube_is_a_trap():
+    """audit C7.5 + G17 (12-01 RAS GUI: OK greyed): fins overhanging 2 in past a 1 in finless tube reach 1 in into the Booster"""
+    over = RasFin(4, 6, 4, 3, 3, 0.2, 4)  # chord 6, Location 4: 2 in overhang
+    assert any("overhang 1.0000 in past the 1.0000 in" in t for t in traps(N(), T(fin=over), T(1), B(fin=F)))
+    assert not any("G17" in t for t in traps(N(), T(fin=over), T(3), B(fin=F)))
+    assert bad(N(), T(fin=over), T(1), B(fin=F)) == []
+
+
+def test_overhang_onto_a_finless_tube_is_a_trap():
+    """G20 (12-03 RAS GUI, Nimitz part 5): a root overhanging onto the finless tube behind locks OK even when it ends
+    on that tube; fins flush with their tube's aft end do not"""
+    over = RasFin(4, 6, 4, 3, 3, 0.2, 4)  # chord 6, Location 4: 2 in overhang
+    assert any("2.0000 in onto this tube" in t and "G20" in t for t in traps(N(), T(fin=over), T(3)))
+    assert not any("G20" in t for t in traps(N(), T(fin=F), T(3)))
+    assert not any("G20" in t for t in traps(N(), T(fin=over), T(1), B(fin=F)))  # G17's case
+    assert bad(N(), T(fin=over), T(3)) == []
+
+
+# Random rockets (nose, finned tube, optionally a transition and a second tube) from OpenRocket XML, whole
+# pipeline: probed 12-02 on 2000 designs with no crash and nothing but G5. Fins longer than their tube are G5,
+# a known open question (HANDOFF 6(a)), logged as major; anything else breaking a GUI rule is a converter bug.
+_SHAPES = ["ogive", "conical", "ellipsoid", "power", "parabolic", "haack"]
+
+
+@settings(max_examples=60, deadline=None)
+@given(R=st.floats(0.005, 0.15), Ln=st.floats(0.01, 1.0), shape=st.sampled_from(_SHAPES),
+       p=st.sampled_from([0.0, 0.3, 0.5, 0.75, 1.0]), Lb=st.floats(0.02, 2.0), n=st.sampled_from([3, 4, 6]),
+       cr=st.floats(0.01, 0.4), ct=st.floats(0.0, 0.3), s=st.floats(0.005, 0.3), sw=st.floats(-0.1, 0.4),
+       t=st.floats(0.0005, 0.01), aft=st.none() | st.tuples(st.floats(0.005, 0.4), st.floats(0.003, 0.2),
+                                                             st.floats(0.02, 1.0)))
+def test_random_rockets_keep_the_gui_rules(R, Ln, shape, p, Lb, n, cr, ct, s, sw, t, aft):
+    from or2ras.cdx1 import read_string, write_string
+
+    from .conftest import IN, conv, doc, nose, stage, transition, trap, tube
+
+    body = nose(Ln, R, shape, p) + tube(Lb, R, children=trap(n, cr, ct, s, sw, t))
+    total = Ln + Lb
+    if aft:
+        Lt, R1, L2 = aft
+        body += transition(Lt, R, R1) + tube(L2, R1)
+        total += Lt + L2
+    res = conv(doc(stage(body)), nozzle_in=None)  # nozzle left unknown, the recommended answer
+    d = res.design
+    assert [v for v in gui_violations(d) if "G5" not in v] == []
+    majors = [i.message for i in res.issues.issues if i.level == "major" and i.component == "RAS GUI"]
+    assert len(majors) == len(gui_violations(d))  # every violation reaches the log
+    assert all(abs(a.location + a.length - b.location) < 1e-3 for a, b in zip(d.parts, d.parts[1:]))  # no gaps
+    # an elliptical nose of length <= radius cannot run in RAS (#59): it is written longer, and the log says by how much
+    longer = sum(float(m) for i in res.issues.issues for m in re.findall(r"written ([\d.]+) in longer", i.message))
+    assert sum(q.length for q in d.parts) == pytest.approx(total / IN + longer, abs=1e-3)
+    assert write_string(read_string(res.xml)) == res.xml
+
+
+# Same for a sustainer with a booster stage under it (same diameter, or wider behind a transition) and freeform
+# fins drawn from random points: probed 12-02 on 800 designs, all clean.
+_FIN = st.one_of(
+    st.tuples(st.just("trap"), st.sampled_from([3, 4]), st.floats(0.02, 0.3), st.floats(0.0, 0.2), st.floats(0.01, 0.2),
+              st.floats(-0.05, 0.3)),
+    st.tuples(st.just("free"), st.sampled_from([3, 4]), st.floats(0.02, 0.3),
+              st.lists(st.tuples(st.floats(0.0, 1.0), st.floats(0.01, 0.15)), min_size=1, max_size=4)))
+
+
+def _fins(f):
+    from .conftest import freeform, trap
+
+    if f[0] == "trap":
+        return trap(*f[1:], t=0.003)
+    _, n, root, mid = f
+    return freeform([(0.0, 0.0)] + [(x * root, y) for x, y in mid] + [(root, 0.0)], n)
+
+
+@settings(max_examples=40, deadline=None)
+@given(R=st.floats(0.01, 0.1), Ln=st.floats(0.05, 0.6), Lb=st.floats(0.1, 1.5), f1=_FIN,
+       booster=st.none() | st.tuples(st.floats(1.0, 1.5), st.floats(0.01, 0.2), st.floats(0.1, 1.0), _FIN))
+def test_random_staged_rockets_keep_the_gui_rules(R, Ln, Lb, f1, booster):
+    from or2ras.cdx1 import read_string, write_string
+
+    from .conftest import conv, doc, nose, stage, transition, tube
+
+    stages = [stage(nose(Ln, R) + tube(Lb, R, children=_fins(f1)), "Sustainer")]
+    if booster:
+        k, Lt, L2, f2 = booster
+        Rb = R * k if k > 1.05 else R  # same diameter about a third of the time
+        stages.append(stage((transition(Lt, R, Rb, name="Int") if Rb != R else "")
+                            + tube(L2, Rb, name="BT", children=_fins(f2)), "Booster"))
+    res = conv(doc(*stages), nozzle_in=None)
+    d = res.design
+    assert [v for v in gui_violations(d) if "G5" not in v] == []
+    assert any(q.kind == "Booster" for q in d.parts) == bool(booster)  # the lower stage really is a RAS Booster
+    assert all(abs(a.location + a.length - b.location) < 1e-3 for a, b in zip(d.parts, d.parts[1:]))
+    assert write_string(read_string(res.xml)) == res.xml
+
+
+# 1 to 4 stages with a launch lug / rail buttons on the sustainer, stages answered either way: never more than 2
+# RAS Boosters (a 3rd crashes RAS's GUI), and the rules hold. Probed 12-02 on 2400 designs, all clean.
+@settings(max_examples=40, deadline=None)
+@given(R=st.floats(0.01, 0.1), Lb=st.floats(0.1, 1.5), n=st.integers(1, 4), boosters=st.booleans(),
+       lg=st.none() | st.tuples(st.floats(0.001, 0.01), st.floats(0.005, 0.2), st.floats(-0.1, 1.0), st.integers(1, 2)),
+       rb=st.none() | st.tuples(st.floats(0.002, 0.02), st.floats(0.001, 0.02), st.floats(-0.1, 1.0), st.integers(1, 3)))
+def test_random_stacks_and_launch_guides_keep_the_gui_rules(R, Lb, n, boosters, lg, rb):
+    from or2ras.cdx1 import read_string, write_string
+
+    from .conftest import conv, doc, lug, nose, rail, stage, trap, tube
+
+    kids = trap() + (lug(*lg[:2], off=lg[2] * Lb, n=lg[3]) if lg else "")
+    kids += rail(*rb[:2], off=rb[2] * Lb, n=rb[3]) if rb else ""
+    stages = [stage(nose(0.3, R) + tube(Lb, R, children=kids), "Sustainer")]
+    stages += [stage(tube(0.5, R, name=f"B{j}", children=trap()), f"Booster{j}") for j in range(n - 1)]
+    res = conv(doc(*stages), {"stages": "boosters"} if boosters and n > 1 else None, nozzle_in=None)
+    d = res.design
+    assert sum(q.kind == "Booster" for q in d.parts) <= 2
+    assert [v for v in gui_violations(d) if "G5" not in v] == []
+    assert all(abs(a.location + a.length - b.location) < 1e-3 for a, b in zip(d.parts, d.parts[1:]))
+    assert write_string(read_string(res.xml)) == res.xml

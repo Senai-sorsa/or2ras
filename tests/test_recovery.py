@@ -41,6 +41,22 @@ def test_dual_deploy_maps_apogee_to_1_and_altitude_to_2():
     assert not [m for m in msgs(r, "warn") if "parachute" in m.lower()]
 
 
+@pytest.mark.parametrize("alt", [1e9, -10.0])
+def test_absurd_deploy_altitude_is_a_conversion_error(alt):
+    """fuzz: a 1e9 m altitude-chute deploy altitude was written to RAS; an apogee chute's unused one is ignored."""
+    from or2ras.convert import ConversionError
+    with pytest.raises(ConversionError, match="Main: deployaltitude .* m is not a plausible deploy altitude"):
+        conv(rocket(chute("Main", "altitude", alt=alt)))
+    assert conv(rocket(chute("Drogue", "apogee", alt=alt))).design.recovery["DeviceType1"] == "Parachute"
+
+
+@pytest.mark.parametrize("cd", ["1e9", "0", "-1"])
+def test_absurd_chute_cd_is_a_conversion_error(cd):
+    from or2ras.convert import ConversionError
+    with pytest.raises(ConversionError, match="Main: parachute CD .* is not a plausible drag coefficient"):
+        conv(rocket(chute("Main", cd=cd)))
+
+
 def test_ejection_is_apogee_with_warning_and_auto_cd_is_08():
     r = conv(rocket(chute(ev="ejection", cd="auto", delay=1.5)))
     assert r.design.recovery["EventType1"] == "Apogee" and r.design.recovery["CD1"] == pytest.approx(0.8)
@@ -51,6 +67,8 @@ def test_ejection_is_apogee_with_warning_and_auto_cd_is_08():
 def test_only_altitude_chute_leaves_device_1_empty():
     r = conv(rocket(chute(ev="altitude", alt=300.0)))
     assert r.design.recovery["DeviceType1"] == "None" and r.design.recovery["DeviceType2"] == "Parachute"
+    assert any("no apogee device" in m for m in msgs(r, "warn"))  # audit C5: manual p.63 always pairs Event 2 with 1
+    assert not any("no apogee device" in m for m in msgs(conv(rocket(chute("D"), chute(ev="altitude"))), "warn"))
 
 
 def test_streamer_extra_chute_odd_event_and_never():
@@ -86,7 +104,7 @@ def test_per_config_override_follows_first_simulation():
 ])
 def test_examples(name, dev1, dev2):
     p = next(e for e in EXAMPLES if e.name == name)
-    res = convert_file(p, Resolver("recommended"), IssueLog(echo=False), nozzle_in=1.0)
+    res = convert_file(p, Resolver("recommended"), IssueLog(echo=False))
     rec = res.design.recovery
     assert (rec["DeviceType1"], round(rec["Size1"], 1)) == dev1
     assert (rec["DeviceType2"], round(rec["Size2"], 1)) == dev2

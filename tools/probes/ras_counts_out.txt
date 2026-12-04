@@ -1,0 +1,26 @@
+0 equal boosters (stack)                             M0.3: CD=0.29743 CNa=7.3702 CP=33.172  M2.0: CD=0.34413 CNa=9.0411 CP=33.179
+1 equal boosters (stack)                             M0.3: CD=0.42144 CNa=12.7404 CP=45.640  M2.0: CD=0.43969 CNa=14.4317 CP=44.615
+2 equal boosters (stack)                             M0.3: CD=0.54982 CNa=18.1105 CP=56.644  M2.0: CD=0.53377 CNa=19.8335 CP=55.268
+3 equal boosters (stack)                             M0.3: CD=0.68028 CNa=23.4807 CP=67.189  M2.0: CD=0.62681 CNa=25.2436 CP=65.642
+4 equal boosters (stack)                             M0.3: CD=0.81202 CNa=28.8509 CP=77.530  M2.0: CD=0.71905 CNa=30.6604 CP=75.883
+5 equal boosters (stack)                             M0.3: CD=0.94469 CNa=34.2211 CP=87.765  M2.0: CD=0.81065 CNa=36.0828 CP=86.053
+6 equal boosters (stack)                             M0.3: CD=1.07815 CNa=39.5913 CP=97.936  M2.0: CD=0.90172 CNa=41.5099 CP=96.178
+twin: sustainer + 0 finned tubes                     M0.3: CD=0.29743 CNa=7.3702 CP=33.172  M2.0: CD=0.34413 CNa=9.0411 CP=33.179
+twin: sustainer + 1 finned tubes                     M0.3: CD=0.42144 CNa=12.7404 CP=45.640  M2.0: CD=0.43969 CNa=14.4317 CP=44.615
+twin: sustainer + 2 finned tubes                     M0.3: CD=0.54982 CNa=18.1105 CP=56.644  M2.0: CD=0.53377 CNa=19.8335 CP=55.268
+twin: sustainer + 3 finned tubes                     M0.3: CD=0.68028 CNa=23.4807 CP=67.189  M2.0: CD=0.62681 CNa=25.2436 CP=65.642
+twin: sustainer + 4 finned tubes                     M0.3: CD=0.81202 CNa=28.8509 CP=77.530  M2.0: CD=0.71905 CNa=30.6604 CP=75.883
+twin: sustainer + 5 finned tubes                     M0.3: CD=0.94469 CNa=34.2211 CP=87.765  M2.0: CD=0.81065 CNa=36.0828 CP=86.053
+twin: sustainer + 6 finned tubes                     M0.3: CD=1.07815 CNa=39.5913 CP=97.936  M2.0: CD=0.90172 CNa=41.5099 CP=96.178
+3 boosters, each 1 in wider (shoulders)              M0.3: CD=0.34785 CNa=9.3811 CP=71.091  M2.0: CD=0.46157 CNa=11.8675 CP=70.998
+4 boosters, each 1 in wider (shoulders)              M0.3: CD=0.35022 CNa=9.1581 CP=83.054  M2.0: CD=0.47103 CNa=11.8310 CP=83.449
+1 transitions (4<->5 in), 3 in tubes between         M0.3: CD=0.26181 CNa=5.5708 CP=34.910  M2.0: CD=0.35742 CNa=7.5906 CP=33.380
+2 transitions (4<->5 in), 3 in tubes between         M0.3: CD=0.20612 CNa=4.7169 CP=39.707  M2.0: CD=0.29772 CNa=6.2186 CP=37.022
+5 transitions (4<->5 in), 3 in tubes between         M0.3: CD=0.28688 CNa=5.5708 CP=49.041  M2.0: CD=0.51124 CNa=8.7771 CP=43.829
+10 transitions (4<->5 in), 3 in tubes between        M0.3: CD=0.27060 CNa=4.7169 CP=65.845  M2.0: CD=0.60458 CNa=9.2230 CP=54.964
+25 transitions (4<->5 in), 3 in tubes between        M0.3: CD=0.44727 CNa=5.5708 CP=119.698  M2.0: CD=1.26990 CNa=16.8714 CP=96.879
+50 transitions (4<->5 in), 3 in tubes between        M0.3: CD=0.63125 CNa=4.7169 CP=196.534  M2.0: CD=2.11025 CNa=25.5179 CP=153.127
+100 transitions (4<->5 in), 3 in tubes between       M0.3: CD=1.13053 CNa=4.7169 CP=359.895  M2.0: CD=3.96705 CNa=46.1361 CP=277.640
+2 transitions back to back                           M0.3: CD=0.20124 CNa=4.7169 CP=37.979  M2.0: CD=0.29387 CNa=6.1245 CP=35.980
+5 transitions back to back                           M0.3: CD=0.27136 CNa=5.5708 CP=40.574  M2.0: CD=0.49822 CNa=8.4234 CP=36.684
+20 transitions back to back                          M0.3: CD=0.25950 CNa=4.7169 CP=61.564  M2.0: CD=0.92658 CNa=10.9351 CP=49.322

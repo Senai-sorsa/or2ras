@@ -1,0 +1,22 @@
+fincan shoulder 0.01              M0.3: cd 0.31064 cna 9.5867 cp 42.065 pr 0.00000 | M2.0: cd 260.75982 cna 11.0425 cp 42.068 pr 0.00000
+fincan shoulder 0.05              M0.3: cd 0.31058 cna 9.5867 cp 42.064 pr 0.00000 | M2.0: cd 10.90815 cna 11.1278 cp 42.084 pr 0.00000
+fincan shoulder 0.1               M0.3: cd 0.31052 cna 9.5867 cp 42.063 pr 0.00000 | M2.0: cd 3.03073 cna 11.2343 cp 42.103 pr 0.00000
+fincan shoulder 0.25              M0.3: cd 0.31041 cna 9.5867 cp 42.060 pr 0.00000 | M2.0: cd 0.79533 cna 11.5538 cp 42.158 pr 0.00000
+fincan shoulder 0.5               M0.3: cd 0.31036 cna 9.5867 cp 42.054 pr 0.00000 | M2.0: cd 0.46536 cna 11.9052 cp 42.215 pr 0.00000
+fincan shoulder 1.0               M0.3: cd 0.31036 cna 9.5867 cp 42.043 pr 0.00000 | M2.0: cd 0.37535 cna 11.5073 cp 42.150 pr 0.00000
+ref: D4 lug                       M0.3: cd 0.39349 cna 11.4136 cp 50.105 pr 0.02246 | M2.0: cd 0.43046 cna 12.5682 cp 49.158 pr 0.03386
+ref: D4 lug + flare to 6 at end   M0.3: cd 0.24965 cna 6.1838 cp 41.486 pr 0.00998 | M2.0: cd 0.37660 cna 6.6563 cp 41.537 pr 0.01505
+ref: D4 lug + tube D6 after flare M0.3: cd 0.27298 cna 6.4827 cp 45.067 pr 0.00998 | M2.0: cd 0.39434 cna 8.0970 cp 41.756 pr 0.01505
+ref: fincan OD 6 + lug            M0.3: cd 0.26126 cna 6.4827 cp 42.482 pr 0.00998 | M2.0: cd 1.49083 cna 7.9797 cp 42.893 pr 0.01505
+sustainer only (stack)            M0.3: cd 0.37103 cna 11.4136 cp 50.105 pr 0.00000 | M2.0: cd 0.39659 cna 12.5682 cp 49.158 pr 0.00000
+booster D4 fins (stack)           M0.3: cd 0.55968 cna 20.8273 cp 67.761 pr 0.00000 | M2.0: cd 0.52966 cna 22.2504 cp 67.241 pr 0.00000
+booster D4 fins (sustainer cfg)   M0.3: cd 0.37103 cna 11.4136 cp 50.105 pr 0.00000 | M2.0: cd 0.39659 cna 12.5682 cp 49.158 pr 0.00000
+booster D5 fins (stack)           M0.3: cd 0.55968 cna 20.8273 cp 67.761 pr 0.00000 | M2.0: cd 0.52966 cna 22.2504 cp 67.241 pr 0.00000
+booster D5 ID4 sh2 (stack)        M0.3: cd 0.41652 cna 14.2812 cp 65.620 pr 0.00000 | M2.0: cd 0.47274 cna 16.3707 cp 62.036 pr 0.00000
+2 boosters (stack)                M0.3: cd 0.75228 cna 30.2409 cp 83.763 pr 0.00000 | M2.0: cd 0.66059 cna 31.9500 cp 83.440 pr 0.00000
+3 boosters (stack)                M0.3: cd 0.94708 cna 39.6546 cp 99.289 pr 0.00000 | M2.0: cd 0.79005 cna 41.6623 cp 99.078 pr 0.00000
+fins on nose                      M0.3: cd 0.25031 cna 2.0000 cp 7.456 pr 0.00000 | M2.0: cd 0.30766 cna 3.4041 cp 8.495 pr 0.00000
+fins on transition                M0.3: cd 0.22364 cna 1.1250 cp 11.774 pr 0.00000 | M2.0: cd 0.25225 cna 3.0733 cp 9.793 pr 0.00000
+fin Location > tube length        M0.3: cd 0.33474 cna 11.4136 cp 31.960 pr 0.00000 | M2.0: cd 0.36856 cna 13.6239 cp 32.469 pr 0.00000
+2 lugs? (lug on 2 tubes)          M0.3: cd 0.41595 cna 11.4136 cp 50.105 pr 0.04492 | M2.0: cd 0.46432 cna 12.5682 cp 49.158 pr 0.06773
+step: tube D5 after D4 (no tr)    M0.3: cd 0.37103 cna 11.4136 cp 50.105 pr 0.00000 | M2.0: cd 0.39659 cna 12.5682 cp 49.158 pr 0.00000

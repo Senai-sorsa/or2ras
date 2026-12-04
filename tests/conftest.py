@@ -84,10 +84,17 @@ def doc(*stages, sim="", extra_rocket=""):
 
 
 def conv(xml: str, choices: dict[str, str] | None = None, nozzle_in: float | None = 1.0):
-    """Convert a synthetic design with recommended answers; `choices` = {decision id: key} overrides."""
+    """Convert a synthetic design with recommended answers; `choices` = {decision id: key} overrides.
+
+    nozzle_in answers the sustainer's nozzle question (None leaves it unknown). Modified Barrowman is answered
+    Off unless `choices` says otherwise: the physics checks compare RAS with OpenRocket's standard Barrowman."""
     log = IssueLog(echo=False)
     rk = parse(ET.fromstring(xml), log)
-    return convert_tree(rk, Resolver("recommended", dict(choices or {})), log, nozzle_in=nozzle_in, source="test.ork")
+    ch = dict(choices or {})
+    if nozzle_in is not None:
+        ch.setdefault("nozzle:sustainer", str(nozzle_in))
+    ch.setdefault("modified-barrowman", "off")
+    return convert_tree(rk, Resolver("recommended", ch), log, source="test.ork")
 
 
 def decided(res) -> dict[str, str]:
@@ -105,3 +112,28 @@ def msgs(res, level=None):
 @pytest.fixture(params=EXAMPLES, ids=[p.stem for p in EXAMPLES])
 def example(request):
     return request.param
+
+
+@pytest.fixture(scope="session")
+def _tk_session():
+    """One Tk for the whole run: a second Tk() in the same process under pytest's output capture sometimes cannot
+    read Tcl's own library files ('couldn't read file .../auto.tcl'), which skipped the later window test."""
+    tk = pytest.importorskip("tkinter")
+    try:
+        root = tk.Tk()
+    except tk.TclError as e:
+        pytest.skip(f"Tk cannot start here: {e}")
+    root.attributes("-alpha", 0.0)
+    root.geometry("1150x900+-20000+-20000")
+    yield root
+    root.destroy()
+
+
+@pytest.fixture
+def tk_root(_tk_session):
+    """The shared Tk window, emptied (widgets and key bindings) after each test."""
+    yield _tk_session
+    for w in _tk_session.winfo_children():
+        w.destroy()
+    for seq in _tk_session.bind():
+        _tk_session.unbind(seq)

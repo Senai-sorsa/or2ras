@@ -1,0 +1,5 @@
+one cone 4 -> 3 (6 in)                               M0.3: CD=0.28751 CNa=6.4952 CP=37.980  M2.0: CD=0.29151 CNa=8.1626 CP=37.741
+collinear 4 -> 3.5 -> 3                              M0.3: CD=0.28751 CNa=6.4952 CP=37.980  M2.0: CD=0.30107 CNa=8.3828 CP=38.380
+shallow then steep 4 -> 3.8 -> 3                     M0.3: CD=0.28817 CNa=6.4952 CP=37.856  M2.0: CD=0.30589 CNa=8.3932 CP=38.358
+steep then shallow 4 -> 3.2 -> 3                     M0.3: CD=0.28689 CNa=6.4952 CP=38.098  M2.0: CD=0.30087 CNa=8.3857 CP=38.438
+no tail, tube ends at 4                              M0.3: CD=0.31692 CNa=7.3702 CP=40.459  M2.0: CD=0.35989 CNa=8.6507 CP=39.319

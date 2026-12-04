@@ -31,22 +31,32 @@ SURFACES = {
     "Cast Iron (Very Rough)": 0.01,
 }
 PART_KINDS = ("NoseCone", "BodyTube", "FinCan", "Transition", "BoatTail", "Booster")
-FIN_COUNTS = range(3, 9)  # RASAero's fin model errors on 1, 2 and >= 9 ("Fin Count not handled")
+# RAS only allows 3 to 8 fins per set: its fin model errors on 1, 2 and >= 9
+# ("Fin Count not handled")
+FIN_COUNTS = range(3, 9)
 
 
 @dataclass
 class RasFin:
+    """One RAS fin set, all lengths in inches."""
+
     count: int
-    chord: float  # root chord [in]
-    span: float  # semi-span, root to tip [in]
-    sweep: float  # SweepDistance: axial root-LE to tip-LE [in]
+    # root chord [in]
+    chord: float
+    # semi-span, root to tip [in]
+    span: float
+    # SweepDistance: axial root-LE to tip-LE [in]
+    sweep: float
     tip_chord: float
     thickness: float
-    location: float  # root LE measured forward from the aft end of its part [in] (= chord + distance from base)
+    # root LE measured forward from the aft end of its part [in] (= chord + distance from base)
+    location: float
     airfoil: str = "Square"
     le_radius: float = 0.0
-    fx1: float = 0.0  # LE wedge length (Double Wedge / Hexagonal / Single Wedge) [in]
-    fx3: float = 0.0  # TE wedge length
+    # LE wedge length (Double Wedge / Hexagonal / Single Wedge) [in]
+    fx1: float = 0.0
+    # TE wedge length [in]
+    fx3: float = 0.0
 
     def __post_init__(self) -> None:
         if self.airfoil not in AIRFOILS:
@@ -55,15 +65,28 @@ class RasFin:
 
 @dataclass
 class RasPart:
+    """One RAS part (NoseCone, BodyTube, FinCan, Transition, BoatTail or
+    Booster), all lengths in inches. Fields a kind does not use stay 0.
+
+    The field order matters: read_string builds parts positionally.
+    """
+
     kind: str
     length: float
-    diameter: float  # fore / outer diameter [in]
-    location: float = 0.0  # fore end from nose tip [in]
-    rear_diameter: float = 0.0  # Transition / BoatTail
-    inside_diameter: float = 0.0  # FinCan / Booster
-    shoulder_length: float = 0.0  # FinCan / Booster
-    offset: float = 0.0  # FinCan
-    shape: str = "Tangent Ogive"  # NoseCone
+    # fore / outer diameter [in]
+    diameter: float
+    # fore end from nose tip [in]
+    location: float = 0.0
+    # Transition / BoatTail
+    rear_diameter: float = 0.0
+    # FinCan / Booster
+    inside_diameter: float = 0.0
+    # FinCan / Booster
+    shoulder_length: float = 0.0
+    # FinCan
+    offset: float = 0.0
+    # NoseCone
+    shape: str = "Tangent Ogive"
     blunt_radius: float = 0.0
     power_law: float | None = None
     lug_diameter: float = 0.0
@@ -71,10 +94,13 @@ class RasPart:
     rail_diameter: float = 0.0
     rail_height: float = 0.0
     shoe_area: float = 0.0
-    nozzle_exit: float = 0.0  # Booster
-    boattail_length: float = 0.0  # Booster: its own aft boattail (rear diameter in rear_diameter)
+    # Booster
+    nozzle_exit: float = 0.0
+    # Booster: its own aft boattail (rear diameter in rear_diameter)
+    boattail_length: float = 0.0
     fin: RasFin | None = None
-    source: str = ""  # OpenRocket component(s) this came from (report only, not written)
+    # OpenRocket component(s) this came from (report only, not written)
+    source: str = ""
 
     def __post_init__(self) -> None:
         if self.kind not in PART_KINDS:
@@ -84,40 +110,75 @@ class RasPart:
 
     @property
     def aft_diameter(self) -> float:
+        """The diameter the next part starts from."""
         return self.rear_diameter if self.kind in ("Transition", "BoatTail") else self.diameter
 
 
 # RASAero recovery: device 1 opens at apogee, device 2 when descending through Altitude2 (ft); Size = diameter (in)
 RECOVERY_NONE: dict[str, str | float] = {
-    "Altitude1": 1000.0, "Altitude2": 1000.0, "DeviceType1": "None", "DeviceType2": "None", "Event1": "False",
-    "Event2": "False", "Size1": 1.0, "Size2": 1.0, "EventType1": "None", "EventType2": "None", "CD1": 1.33, "CD2": 1.33}
+    "Altitude1": 1000.0,
+    "Altitude2": 1000.0,
+    "DeviceType1": "None",
+    "DeviceType2": "None",
+    "Event1": "False",
+    "Event2": "False",
+    "Size1": 1.0,
+    "Size2": 1.0,
+    "EventType1": "None",
+    "EventType2": "None",
+    "CD1": 1.33,
+    "CD2": 1.33,
+}
 
 
 # RAS's SimulationList/Simulation fields in its writer's order (t.cs); lb, in, s. An empty engine is left out, as RAS
 # does: its reader takes every other element's text and fails on an empty one.
 SIM_FIELDS: dict[str, str | float] = {
-    "SustainerEngine": "", "SustainerLaunchWt": 0.0, "SustainerNozzleDiameter": 0.0, "SustainerCG": 0.0,
-    "SustainerIgnitionDelay": 0.0, "Booster1Engine": "", "Booster1LaunchWt": 0.0, "Booster1SeparationDelay": 0.0,
-    "Booster1IgnitionDelay": 0.0, "Booster1CG": 0.0, "Booster1NozzleDiameter": 0.0, "IncludeBooster1": "False",
-    "Booster2Engine": "", "Booster2LaunchWt": 0.0, "Booster2Delay": 0.0, "Booster2CG": 0.0,
-    "Booster2NozzleDiameter": 0.0, "IncludeBooster2": "False", "FlightTime": 0.0, "TimetoApogee": 0.0,
-    "MaxAltitude": 0.0, "MaxVelocity": 0.0, "OptimumWt": 0.0, "OptimumMaxAlt": 0.0}
+    "SustainerEngine": "",
+    "SustainerLaunchWt": 0.0,
+    "SustainerNozzleDiameter": 0.0,
+    "SustainerCG": 0.0,
+    "SustainerIgnitionDelay": 0.0,
+    "Booster1Engine": "",
+    "Booster1LaunchWt": 0.0,
+    "Booster1SeparationDelay": 0.0,
+    "Booster1IgnitionDelay": 0.0,
+    "Booster1CG": 0.0,
+    "Booster1NozzleDiameter": 0.0,
+    "IncludeBooster1": "False",
+    "Booster2Engine": "",
+    "Booster2LaunchWt": 0.0,
+    "Booster2Delay": 0.0,
+    "Booster2CG": 0.0,
+    "Booster2NozzleDiameter": 0.0,
+    "IncludeBooster2": "False",
+    "FlightTime": 0.0,
+    "TimetoApogee": 0.0,
+    "MaxAltitude": 0.0,
+    "MaxVelocity": 0.0,
+    "OptimumWt": 0.0,
+    "OptimumMaxAlt": 0.0,
+}
 
 
 @dataclass
 class RasDesign:
+    """A whole RAS file: the parts nose to tail plus the rocket-wide fields."""
+
     parts: list[RasPart]
     surface: str = "Smooth Paint"
     turbulence: bool = True
-    modified_barrowman: bool = False  # probed #9: True adds +35-110% subsonic CNa; False matches OpenRocket
+    # probed #9: True adds +35-110% subsonic CNa; False matches OpenRocket
+    modified_barrowman: bool = False
     sustainer_nozzle: float = 0.0
     booster1_nozzle: float = 0.0
     booster2_nozzle: float = 0.0
     comments: str = ""
-    site: dict[str, float] = field(default_factory=lambda: {
-        "Altitude": 0.0, "Pressure": 0.0, "RodAngle": 0.0, "RodLength": 0.0, "Temperature": 59.0, "WindSpeed": 0.0})
+    site: dict[str, float] = field(default_factory=lambda: {"Altitude": 0.0, "Pressure": 0.0, "RodAngle": 0.0,
+                                                            "RodLength": 0.0, "Temperature": 59.0, "WindSpeed": 0.0})
     recovery: dict[str, str | float] = field(default_factory=lambda: dict(RECOVERY_NONE))
-    simulation: dict[str, str | float] | None = None  # one RAS flight simulation (SIM_FIELDS), None = none written
+    # one RAS flight simulation (SIM_FIELDS), None = none written
+    simulation: dict[str, str | float] | None = None
 
     def __post_init__(self) -> None:
         if self.surface not in SURFACES:
@@ -125,11 +186,8 @@ class RasDesign:
 
     @property
     def boosters(self) -> list[RasPart]:
+        """The Booster parts, top first."""
         return [p for p in self.parts if p.kind == "Booster"]
-
-    @property
-    def length(self) -> float:
-        return sum(p.length for p in self.parts)
 
 
 # ------------------------------------------------------------------ writing
@@ -144,10 +202,12 @@ def fmt(v: float) -> str:
 
 
 def _sub(parent: ET.Element, tag: str, value) -> None:
+    """Add <tag>value</tag>; numbers go through fmt, strings as they are."""
     ET.SubElement(parent, tag).text = value if isinstance(value, str) else fmt(float(value))
 
 
 def _guides(el: ET.Element, p: RasPart) -> None:
+    """Write the launch lug, rail guide and launch shoe fields."""
     _sub(el, "LaunchLugDiameter", p.lug_diameter)
     _sub(el, "LaunchLugLength", p.lug_length)
     _sub(el, "RailGuideDiameter", p.rail_diameter)
@@ -156,6 +216,7 @@ def _guides(el: ET.Element, p: RasPart) -> None:
 
 
 def _fin(parent: ET.Element, f: RasFin) -> None:
+    """Write a <Fin> block in RAS's own tag order."""
     el = ET.SubElement(parent, "Fin")
     _sub(el, "Count", str(int(f.count)))
     _sub(el, "Chord", f.chord)
@@ -170,14 +231,19 @@ def _fin(parent: ET.Element, f: RasFin) -> None:
     _sub(el, "FX3", f.fx3)
 
 
-MIN_TAIL_D_IN = 0.01  # probed #30: a BoatTail ending at exactly 0 moves RAS's CP ~12 in aft (CNa, CD unchanged)
+# probed #30: a BoatTail ending at exactly 0 moves RAS's CP ~12 in aft (CNa, CD unchanged)
+MIN_TAIL_D_IN = 0.01
 
 
 def _tail_d(d: float) -> float:
+    """A BoatTail rear diameter, never below MIN_TAIL_D_IN."""
     return max(d, MIN_TAIL_D_IN)
 
 
 def to_xml(d: RasDesign) -> ET.Element:
+    """Build the CDX1 element tree: parts, rocket-wide fields, launch site,
+    recovery and the optional simulation, in the sample file's order.
+    """
     root = ET.Element("RASAeroDocument")
     _sub(root, "FileVersion", "2")
     rd = ET.SubElement(root, "RocketDesign")
@@ -200,7 +266,8 @@ def to_xml(d: RasDesign) -> ET.Element:
             _sub(el, "Location", p.location)
             _sub(el, "Color", "Black")
             nxt = parts[i + 1] if i + 1 < len(parts) else None
-            bt = nxt if nxt is not None and nxt.kind == "BoatTail" else None  # RAS mirrors a directly following BoatTail
+            # RAS mirrors a directly following BoatTail
+            bt = nxt if nxt is not None and nxt.kind == "BoatTail" else None
             _sub(el, "BoattailLength", bt.length if bt else 0.0)
             _sub(el, "BoattailRearDiameter", _tail_d(bt.rear_diameter) if bt else 0.0)
             _sub(el, "BoattailOffset", 0.0)
@@ -227,6 +294,7 @@ def to_xml(d: RasDesign) -> ET.Element:
             _sub(el, "BoattailRearDiameter", p.rear_diameter if p.boattail_length > 0 else 0.0)
         if p.fin is not None:
             _fin(el, p.fin)
+    # --- Rocket-wide fields ---
     _sub(rd, "Surface", d.surface)
     _sub(rd, "CP", "0")
     _sub(rd, "ModifiedBarrowman", "True" if d.modified_barrowman else "False")
@@ -249,12 +317,14 @@ def to_xml(d: RasDesign) -> ET.Element:
         sim = ET.SubElement(ET.SubElement(root, "SimulationList"), "Simulation")
         for k, v in SIM_FIELDS.items():
             v = d.simulation.get(k, v)
+            # An empty engine is left out (see SIM_FIELDS)
             if not (k.endswith("Engine") and not v):
                 _sub(sim, k, v)
     return root
 
 
 def write_string(d: RasDesign) -> str:
+    """The CDX1 text for a design, indented, ending in a newline."""
     root = to_xml(d)
     ET.indent(root, space="  ")
     return ET.tostring(root, encoding="unicode") + "\n"
@@ -264,12 +334,19 @@ def write_string(d: RasDesign) -> str:
 
 
 def read_string(xml: str) -> RasDesign:
+    """Parse CDX1 text back into a RasDesign (used for round-trip checks).
+
+    Raises:
+        ValueError: Not a RASAero document, or a field is not a finite number.
+    """
+    # A file saved by RAS may start with a byte-order mark
     root = ET.fromstring(xml.lstrip("﻿"))
     rd = root.find("RocketDesign")
     if root.tag != "RASAeroDocument" or rd is None:
         raise ValueError("not a RASAero II document")
 
     def f(el, tag, default=0.0):
+        """The number in el/tag; default when missing or blank."""
         v = el.findtext(tag)
         if v is None or not v.strip():
             return default
@@ -288,28 +365,36 @@ def read_string(xml: str) -> RasDesign:
         fin = None
         fe = el.find("Fin")
         if fe is not None:
-            fin = RasFin(int(f(fe, "Count")), f(fe, "Chord"), f(fe, "Span"), f(fe, "SweepDistance"), f(fe, "TipChord"),
-                         f(fe, "Thickness"), f(fe, "Location"), (fe.findtext("AirfoilSection") or "Square").strip(),
+            fin = RasFin(int(f(fe, "Count")), f(fe, "Chord"), f(fe, "Span"), f(fe, "SweepDistance"),
+                         f(fe, "TipChord"), f(fe, "Thickness"), f(fe, "Location"),
+                         (fe.findtext("AirfoilSection") or "Square").strip(),
                          f(fe, "LERadius"), f(fe, "FX1"), f(fe, "FX3"))
-        pl = el.findtext("PowerLaw")
-        parts.append(RasPart(
-            el.tag, f(el, "Length"), f(el, "Diameter"), f(el, "Location"),
-            f(el, "Diameter") if el.tag == "Transition" else
-            f(el, "BoattailRearDiameter") if el.tag == "Booster" else f(el, "RearDiameter"),
-            f(el, "InsideDiameter"), f(el, "ShoulderLength"), f(el, "Offset"),
-            (el.findtext("Shape") or "Tangent Ogive").strip(), f(el, "BluntRadius"),
-            f(el, "PowerLaw") if pl is not None else None, f(el, "LaunchLugDiameter"), f(el, "LaunchLugLength"),
-            f(el, "RailGuideDiameter"), f(el, "RailGuideHeight"), f(el, "LaunchShoeArea"),
-            f(el, "NozzleExitDiameter"), f(el, "BoattailLength") if el.tag == "Booster" else 0.0, fin))
+        # Where each kind keeps its aft diameter (a Transition's <Diameter> is its aft, see to_xml)
+        rear_tag = {"Transition": "Diameter", "Booster": "BoattailRearDiameter"}.get(el.tag, "RearDiameter")
+        power_law = f(el, "PowerLaw") if el.findtext("PowerLaw") is not None else None
+        parts.append(RasPart(el.tag, f(el, "Length"), f(el, "Diameter"), f(el, "Location"), f(el, rear_tag),
+                             f(el, "InsideDiameter"), f(el, "ShoulderLength"), f(el, "Offset"),
+                             (el.findtext("Shape") or "Tangent Ogive").strip(), f(el, "BluntRadius"), power_law,
+                             f(el, "LaunchLugDiameter"), f(el, "LaunchLugLength"), f(el, "RailGuideDiameter"),
+                             f(el, "RailGuideHeight"), f(el, "LaunchShoeArea"), f(el, "NozzleExitDiameter"),
+                             f(el, "BoattailLength") if el.tag == "Booster" else 0.0, fin))
+    # <Diameter> is a Transition's aft; its fore is the part ahead's aft
+    for prev, p in zip(parts, parts[1:]):
+        if p.kind == "Transition":
+            p.diameter = prev.aft_diameter
     site_el = root.find("LaunchSite")
     site = {c.tag: f(site_el, c.tag) for c in site_el} if site_el is not None else {}
+
+    def fields(el, defaults):
+        """Every field in defaults read from el: numbers through f, text as written, the default when missing."""
+        return {k: f(el, k, v) if isinstance(v, float) else (el.findtext(k) or v).strip()
+                for k, v in defaults.items()}
+
     rec_el = root.find("Recovery")
-    recovery = {k: (f(rec_el, k, v) if isinstance(v, float) else (rec_el.findtext(k) or v).strip())
-                for k, v in RECOVERY_NONE.items()} if rec_el is not None else dict(RECOVERY_NONE)
+    recovery = fields(rec_el, RECOVERY_NONE) if rec_el is not None else dict(RECOVERY_NONE)
     sim_el = root.find("SimulationList/Simulation")
-    simulation = {k: (f(sim_el, k, v) if isinstance(v, float) else (sim_el.findtext(k) or v).strip())
-                  for k, v in SIM_FIELDS.items()} if sim_el is not None else None
+    simulation = fields(sim_el, SIM_FIELDS) if sim_el is not None else None
     return RasDesign(parts, (rd.findtext("Surface") or "").strip(), (rd.findtext("Turbulence") or "") == "True",
-                     (rd.findtext("ModifiedBarrowman") or "") == "True", f(rd, "SustainerNozzle"),
-                     f(rd, "Booster1Nozzle"), f(rd, "Booster2Nozzle"), rd.findtext("Comments") or "", site, recovery,
-                     simulation)
+                     (rd.findtext("ModifiedBarrowman") or "") == "True",
+                     f(rd, "SustainerNozzle"), f(rd, "Booster1Nozzle"), f(rd, "Booster2Nozzle"),
+                     rd.findtext("Comments") or "", site, recovery, simulation)

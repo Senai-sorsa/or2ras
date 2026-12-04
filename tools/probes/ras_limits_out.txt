@@ -1,0 +1,32 @@
+1 body tubes (same 48 in total)                M0.3: CD=0.37103 CNa=11.4136 CP=50.105  M2.0: CD=0.39659 CNa=12.5682 CP=49.158
+2 body tubes (same 48 in total)                M0.3: CD=0.37103 CNa=11.4136 CP=50.105  M2.0: CD=0.39659 CNa=12.5682 CP=49.158
+5 body tubes (same 48 in total)                M0.3: CD=0.37103 CNa=11.4136 CP=50.105  M2.0: CD=0.39659 CNa=12.5682 CP=49.158
+20 body tubes (same 48 in total)               M0.3: CD=0.37103 CNa=11.4136 CP=50.105  M2.0: CD=0.39659 CNa=12.5682 CP=49.158
+50 body tubes (same 48 in total)               M0.3: CD=0.37103 CNa=11.4136 CP=50.105  M2.0: CD=0.39659 CNa=12.5682 CP=49.158
+100 body tubes (same 48 in total)              M0.3: CD=0.37103 CNa=11.4136 CP=50.105  M2.0: CD=0.39659 CNa=12.5682 CP=49.158
+whole rocket x0.01                             M0.3: CD=0.62728 CNa=11.4136 CP=0.501  M2.0: CD=0.63059 CNa=11.1540 CP=0.831
+whole rocket x0.05                             M0.3: CD=0.52565 CNa=11.4136 CP=2.505  M2.0: CD=0.50309 CNa=12.5682 CP=2.458
+whole rocket x0.2                              M0.3: CD=0.47151 CNa=11.4136 CP=10.021  M2.0: CD=0.46870 CNa=12.5682 CP=9.832
+whole rocket x1                                M0.3: CD=0.37103 CNa=11.4136 CP=50.105  M2.0: CD=0.39659 CNa=12.5682 CP=49.158
+whole rocket x10                               M0.3: CD=0.28893 CNa=11.4136 CP=501.055  M2.0: CD=0.49337 CNa=12.5682 CP=491.578
+whole rocket x50                               M0.3: CD=0.25569 CNa=11.4136 CP=2505.273  M2.0: CD=1.13089 CNa=12.5682 CP=2457.888
+nose 0.1 in on 4 in tube                       M0.3: CD=0.35149 CNa=11.4136 CP=35.693  M2.0: CD=1103.40923 CNa=11.6645 CP=37.139
+nose 400 in                                    M0.3: CD=1.03694 CNa=11.4136 CP=398.174  M2.0: CD=0.65741 CNa=17.0431 CP=397.927
+fin sweep -2 (forward swept LE)                M0.3: CD=0.37792 CNa=10.5929 CP=47.339  M2.0: CD=0.39659 CNa=12.6055 CP=46.910
+fin sweep 0                                    M0.3: CD=0.37832 CNa=11.2082 CP=48.549  M2.0: CD=0.39659 CNa=15.0902 CP=49.797
+fin sweep 20 (tip behind root TE)              M0.3: CD=0.33302 CNa=6.8335 CP=48.833  M2.0: CD=0.37638 CNa=8.0577 CP=48.339
+fin tip 0 (pointed)                            M0.3: CD=0.37056 CNa=10.8366 CP=49.215  M2.0: CD=0.39446 CNa=10.3042 CP=46.038
+fin tip 12 > root 8                            M0.3: CD=0.38495 CNa=11.5542 CP=51.456  M2.0: CD=0.40845 CNa=15.9887 CP=52.666
+fin thickness 0                                M0.3: CD=0.36478 CNa=11.4136 CP=50.105  M2.0: CD=0.37638 CNa=12.5682 CP=49.158
+fin thickness 3 (> chord/3)                    M0.3: CD=1.50287 CNa=11.4136 CP=50.105  M2.0: CD=8.46254 CNa=12.5682 CP=49.158
+fin span 0.01                                  M0.3: CD=0.89964 CNa=2.0001 CP=7.459  M2.0: CD=2.03171 CNa=4.6068 CP=54.943
+fin span 40                                    M0.3: CD=1.00156 CNa=202.8325 CP=58.657  M2.0: CD=0.91068 CNa=89.0928 CP=59.082
+fin chord 0.05                                 M0.3: CD=84.13245 CNa=2.1850 CP=11.569  M2.0: CD=0.31076 CNa=3.7169 CP=13.831
+fin location 0 (LE at tube end)                M0.3: CD=0.37103 CNa=11.4136 CP=56.704  M2.0: CD=0.39659 CNa=12.5682 CP=55.442
+fin location 60 (LE ahead of tube)             M0.3: CD=0.37103 CNa=11.4136 CP=7.217  M2.0: CD=0.39659 CNa=15.8852 CP=8.124
+finless                                        M0.3: CD=0.25031 CNa=2.0000 CP=7.456  M2.0: CD=0.30766 CNa=3.4041 CP=8.495
+Elliptical nose L = 0.5 R                      ERROR RASAero: Value was either too large or too small for a Decimal.
+Elliptical nose L = 1.0 R                      ERROR RASAero: Value was either too large or too small for a Decimal.
+Elliptical nose L = 1.001 R                    M0.3: CD=0.35522 CNa=11.4136 CP=37.371  M2.0: CD=3.51224 CNa=12.4862 CP=36.499
+Elliptical nose L = 1.005 R                    M0.3: CD=0.35523 CNa=11.4136 CP=37.378  M2.0: CD=3.48752 CNa=12.4890 CP=36.500
+Mach range                                     M0.01: CD=0.63245 CNa=11.4136 CP=50.105  M5.0: CD=0.18586 CNa=7.4678 CP=40.238  M8.0: CD=0.11617 CNa=6.8426 CP=36.453  M10.0: CD=0.09704 CNa=6.2362 CP=34.382  M15.0: CD=0.08801 CNa=5.1243 CP=30.265  M25.0: CD=0.08325 CNa=4.1828 CP=24.930  M30.0: CD=0.08325 CNa=4.1828 CP=24.930

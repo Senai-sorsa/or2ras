@@ -15,7 +15,6 @@ import info.openrocket.core.rocketcomponent.FlightConfiguration;
 import info.openrocket.core.rocketcomponent.Rocket;
 import info.openrocket.core.rocketcomponent.RocketComponent;
 import info.openrocket.core.startup.OpenRocketCore;
-import info.openrocket.core.util.Coordinate;
 
 import java.io.File;
 import java.io.PrintStream;
@@ -34,17 +33,33 @@ public class ORProbe {
     };
     static final String[] FLAGS = {"isFlipped", "isMotorMount", "isFilled"};
 
-    public static void main(String[] args) throws Exception {
-        PrintStream out = System.out;
-        System.setOut(new PrintStream(System.err)); // OpenRocket logs to stdout; keep stdout pure JSON
-        // CoreModule binds ComponentPresetDatabase but not the ComponentPresetDao interface (only the GUI does);
-        // designs that use parts-library presets need it to load. initialize(...) replaces the default PluginModule.
-        OpenRocketCore.initialize(new info.openrocket.core.plugin.PluginModule(), new com.google.inject.AbstractModule() {
+    // OpenRocket 24.12's CoreModule leaves the ComponentPresetDao interface unbound (only its GUI binds it), and designs
+    // that use parts-library presets need it to load; 26.11's CoreModule binds it itself (to its own preset provider),
+    // and a second binding is a Guice CreationException. So read this release's own CoreModule bindings and add the
+    // preset binding only where it is missing, instead of hard-coding which release does what.
+    static boolean coreBindsPresetDao() {
+        com.google.inject.Key<?> k = com.google.inject.Key.get(info.openrocket.core.database.ComponentPresetDao.class);
+        for (com.google.inject.spi.Element el : com.google.inject.spi.Elements.getElements(new info.openrocket.core.startup.CoreModule()))
+            if (el instanceof com.google.inject.Binding && ((com.google.inject.Binding<?>) el).getKey().equals(k)) return true;
+        return false;
+    }
+
+    static com.google.inject.Module presetDaoModule() {
+        return new com.google.inject.AbstractModule() {
             @Override protected void configure() {
                 bind(info.openrocket.core.database.ComponentPresetDao.class)
                     .to(info.openrocket.core.database.ComponentPresetDatabase.class);
             }
-        });
+        };
+    }
+
+    public static void main(String[] args) throws Exception {
+        PrintStream out = System.out;
+        System.setOut(new PrintStream(System.err)); // OpenRocket logs to stdout; keep stdout pure JSON
+        // initialize(...) replaces the default PluginModule; the preset DAO only where this release needs it
+        com.google.inject.Module plugins = new info.openrocket.core.plugin.PluginModule();
+        if (coreBindsPresetDao()) OpenRocketCore.initialize(plugins);
+        else OpenRocketCore.initialize(plugins, presetDaoModule());
         double[] machs = {0.1, 0.3, 0.5, 0.8, 0.95, 1.2, 2.0};
         if (args.length > 1) {
             String[] p = args[1].split(",");
@@ -84,9 +99,9 @@ public class ORProbe {
             fa.setMach(machs[i]);
             fa.setAOA(AOA);
             AerodynamicForces fl = calc.getAerodynamicForces(cfg, fa, new WarningSet());
-            Coordinate cp = fl.getCP();
+            Object cp = fl.getCP(); // Coordinate in 24.12, CoordinateIF in 26.11: read through ax()
             sb.append("{\"mach\":").append(machs[i])
-              .append(",\"cp_x\":").append(num(cp.x))
+              .append(",\"cp_x\":").append(num(ax(cp, "x")))
               .append(",\"cna\":").append(num(fl.getCN() / AOA))
               .append(",\"cd\":").append(num(f.getCD()))
               .append(",\"cd_friction\":").append(num(f.getFrictionCD()))
@@ -123,8 +138,8 @@ public class ORProbe {
           .append(",\"depth\":").append(depth)
           .append(",\"parent\":").append(q(c.getParent() == null ? null : String.valueOf(c.getParent().getID())));
         try {
-            Coordinate[] loc = c.getComponentLocations();
-            if (loc.length > 0) sb.append(",\"x_abs\":").append(num(loc[0].x));
+            Object[] loc = c.getComponentLocations(); // Coordinate[] in 24.12, CoordinateIF[] in 26.11
+            if (loc.length > 0) sb.append(",\"x_abs\":").append(num(ax(loc[0], "x")));
         } catch (Exception ignored) { }
         for (String g : GETTERS) {
             Object v = call(c, g);
@@ -144,14 +159,26 @@ public class ORProbe {
             FinSet f = (FinSet) c;
             sb.append(",\"cross_section\":").append(q(f.getCrossSection().name()));
             sb.append(",\"fin_points\":[");
-            Coordinate[] pts = f.getFinPoints();
+            Object[] pts = f.getFinPoints(); // Coordinate[] in 24.12, CoordinateIF[] in 26.11
             for (int i = 0; i < pts.length; i++) {
-                sb.append('[').append(num(pts[i].x)).append(',').append(num(pts[i].y)).append(']').append(i + 1 < pts.length ? "," : "");
+                sb.append('[').append(num(ax(pts[i], "x"))).append(',').append(num(ax(pts[i], "y"))).append(']').append(i + 1 < pts.length ? "," : "");
             }
             sb.append(']');
         }
         sb.append('}');
         for (RocketComponent ch : c.getChildren()) walk(ch, depth + 1, sb, first);
+    }
+
+    // One coordinate component (x, y, z) of an OpenRocket coordinate of either release: 24.12's Coordinate has only
+    // public fields; 26.11's CoordinateIF is an interface whose implementations may expose only getX()/getY()/getZ()
+    static double ax(Object c, String axis) {
+        try {
+            return c.getClass().getField(axis).getDouble(c);
+        } catch (ReflectiveOperationException noField) {
+            Object v = call(c, "get" + axis.toUpperCase());
+            if (v instanceof Number) return ((Number) v).doubleValue();
+            throw new IllegalStateException("no " + axis + " on " + c.getClass().getName());
+        }
     }
 
     static Object call(Object o, String name) {

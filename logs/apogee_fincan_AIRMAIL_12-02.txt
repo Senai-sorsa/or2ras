@@ -1,0 +1,9 @@
+AIRMAIL fin can apogee check, 12-02 (headless RAS host from Rocket-Profile-Analysis, op fly, dt 0.01).
+Input: C:/Users/Senai/Aero-useful-dyn-tools/scratch/airmail/AIRMAIL.ork, converted 4 ways with or2ras overrides; CDX1s and scripts in logs/apogee_fincan_AIRMAIL_12-02/.
+Same flight for all: motor N4800T (AT) from vendor/rasaero/rasp.eng, 60 lb, CG 105 in (assumed; the CDX1 has no sim row). Only the shape differs.
+D = sleeve:fin can inside (dropped, as OpenRocket does); A/B = step fincan with 15/30 deg shoulder; C = step ramp.
+
+AIRMAIL_D_dropped_as_OR      apogee 23993 ft  vmax 2146 ft/s  +0.00 %  
+AIRMAIL_A_fincan_15deg       apogee 23289 ft  vmax 2125 ft/s  -2.93 %  
+AIRMAIL_B_fincan_30deg       apogee 22567 ft  vmax 2099 ft/s  -5.94 %  
+AIRMAIL_C_ramp               apogee 23290 ft  vmax 2125 ft/s  -2.93 %  

@@ -21,6 +21,7 @@ TOL = 1e-6
 
 
 def profile(shape: str, p: float, L: float, R: float, x: float) -> float:
+    """Radius of an OpenRocket nose profile at x from the tip (module docstring formulas)."""
     if L <= 0 or R <= 0:
         return 0.0
     xi = min(max(x / L, 0.0), 1.0)
@@ -29,6 +30,7 @@ def profile(shape: str, p: float, L: float, R: float, x: float) -> float:
     if shape == "ogive":
         if p < 0.001:
             return R * xi
+        # secant ogive: arc radius rho, centre lo behind the tip and y0 below the axis
         rho = math.sqrt((L * L + R * R) * (((2 - p) * L) ** 2 + (p * R) ** 2) / (4 * (p * R) ** 2))
         lo = L / p
         y0 = math.sqrt(max(rho * rho - lo * lo, 0.0))
@@ -36,7 +38,7 @@ def profile(shape: str, p: float, L: float, R: float, x: float) -> float:
     if shape == "ellipsoid":
         return R * math.sqrt(max(2 * xi - xi * xi, 0.0))
     if shape == "power":
-        return R * xi ** p if p > 0 else (R if xi > 0 else 0.0)
+        return R * xi**p if p > 0 else (R if xi > 0 else 0.0)
     if shape == "parabolic":
         return R * (2 * xi - p * xi * xi) / (2 - p)
     if shape == "haack":
@@ -51,13 +53,18 @@ def volume(shape: str, p: float, L: float, R: float, n: int = 2000) -> float:
     return math.pi * h * sum(profile(shape, p, L, R, (i + 0.5) * h) ** 2 for i in range(n))
 
 
-CLIPPABLE = ("ogive", "power", "haack", "ellipsoid")  # probed 11-28: OpenRocket clips these, not parabolic
+# probed 11-28: OpenRocket clips these transition shapes, not parabolic
+CLIPPABLE = ("ogive", "power", "haack", "ellipsoid")
 
 
 def _transition_fn(shape: str, p: float, L: float, rs: float, rb: float, clipped: bool):
     """Radius of an OpenRocket transition vs distance from its NARROW end (rs < rb)."""
     if clipped and shape in CLIPPABLE and rs > TOL:
-        lo, hi = 0.0, 1e3 * L
+        # audit M10: a fixed 1000 L bound fell short when rs is within ~0.1 % of rb on near-linear shapes
+        # (power n = 1 needs rs L / (rb - rs)), so the curve started below rs; grow it until it brackets
+        lo, hi = 0.0, L
+        while profile(shape, p, L + hi, rb, hi) < rs and hi < 1e12 * L:
+            hi *= 2
         for _ in range(100):  # extra length l0 in front so that profile(l0) == rs
             m = (lo + hi) / 2
             lo, hi = (m, hi) if profile(shape, p, L + m, rb, m) < rs else (lo, m)
@@ -66,8 +73,9 @@ def _transition_fn(shape: str, p: float, L: float, rs: float, rb: float, clipped
     return lambda x: rs + profile(shape, p, L, rb - rs, x)
 
 
-def transition_volume(shape: str, p: float, L: float, r_fore: float, r_aft: float, clipped: bool = True,
-                      n: int = 2000) -> float:
+def transition_volume(
+    shape: str, p: float, L: float, r_fore: float, r_aft: float, clipped: bool = True, n: int = 2000
+) -> float:
     """Volume of an OpenRocket transition. Unclipped: the narrow end plus a nose profile of height |dr|.
     Clipped (OpenRocket's default): a full nose of the wide radius, cut where it reaches the narrow radius."""
     rs, rb = sorted((r_fore, r_aft))
@@ -78,18 +86,29 @@ def transition_volume(shape: str, p: float, L: float, r_fore: float, r_aft: floa
     return math.pi * h * sum(f((i + 0.5) * h) ** 2 for i in range(n))
 
 
-def transition_radii(shape: str, p: float, L: float, r_fore: float, r_aft: float, clipped: bool,
-                     xs: list[float]) -> list[float]:
+def transition_radii(
+    shape: str, p: float, L: float, r_fore: float, r_aft: float, clipped: bool, xs: list[float]
+) -> list[float]:
     """OpenRocket transition radius at each x measured from its FORE end (the curve runs from the narrow end)."""
     rs, rb = sorted((r_fore, r_aft))
-    if L <= 0 or rb - rs <= TOL:
-        return [r_fore + (r_aft - r_fore) * min(max(x / L, 0.0), 1.0) if L > 0 else r_aft for x in xs]
+    if L <= 0:
+        return [r_aft for _ in xs]
+    if rb - rs <= TOL:  # a plain cone (or a tube)
+        return [r_fore + (r_aft - r_fore) * min(max(x / L, 0.0), 1.0) for x in xs]
     f = _transition_fn(shape, p, L, rs, rb, clipped)
     return [f(x if r_fore <= r_aft else L - x) for x in xs]
 
 
-def cone_chain(shape: str, p: float, L: float, r_fore: float, r_aft: float, clipped: bool,
-               max_gap: float = 0.005, k_max: int = 8) -> tuple[list[float], float]:
+def cone_chain(
+    shape: str,
+    p: float,
+    L: float,
+    r_fore: float,
+    r_aft: float,
+    clipped: bool,
+    max_gap: float = 0.005,
+    k_max: int = 8,
+) -> tuple[list[float], float]:
     """(radii at k+1 equally spaced stations, max radius gap / wide radius): the fewest chained cones (2..k_max)
     with their joints on OpenRocket's curve whose outline stays within max_gap of it (geometry only)."""
     rb = max(r_fore, r_aft)
@@ -112,10 +131,12 @@ def chain_gap_single(shape: str, p: float, L: float, r_fore: float, r_aft: float
     """Max radius gap / wide radius of one cone with the same ends."""
     xs = [L * (i + 0.5) / 400 for i in range(400)]
     true = transition_radii(shape, p, L, r_fore, r_aft, clipped, xs)
-    return max(abs(t - (r_fore + (r_aft - r_fore) * x / L)) for t, x in zip(true, xs)) / max(r_fore, r_aft)
+    gap = max(abs(t - (r_fore + (r_aft - r_fore) * x / L)) for t, x in zip(true, xs))
+    return gap / max(r_fore, r_aft)
 
 
 def wet_area(shape: str, p: float, L: float, R: float, n: int = 2000) -> float:
+    """Wetted area of a nose profile, summed as n conical frustums."""
     h = L / n
     a, y0 = 0.0, profile(shape, p, L, R, 0.0)
     for i in range(1, n + 1):
@@ -155,11 +176,6 @@ def exact_ras(shape: str, p: float) -> tuple[str, float | None] | None:
     return None
 
 
-def power_n_for_volume(vol: float, L: float, R: float) -> float:
-    """Power-law exponent with the same volume: V = pi R^2 L / (2n + 1)."""
-    return (math.pi * R * R * L / vol - 1.0) / 2.0
-
-
 # probed 11-28 (RAS_QUESTIONS #4): RAS subsonic nose CP = L - V/A for every shape, but its "Tangent Ogive" uses
 # V = 0.534 pi R^2 L at any fineness (Barrowman's classic Xn = 0.466 L), and its LV-Haack 0.9929 x OR's C = 1/3
 RAS_OGIVE_VFRAC = 0.534
@@ -174,32 +190,35 @@ def ras_volume(name: str, L: float, R: float) -> float:
     return volume(s, p, L, R) * (RAS_LVHAACK_VRATIO if name == "LV-Haack" else 1.0)
 
 
-def named_by_volume(vol: float, L: float, R: float) -> list[tuple[str, float]]:
-    """RAS named shapes sorted by relative difference of RAS's effective volume to ``vol``."""
-    out = [(name, ras_volume(name, L, R) / vol - 1.0) for name in RAS_NAMED]
-    return sorted(out, key=lambda t: abs(t[1]))
-
-
-def profile_gap(shape: str, p: float, ras_shape: str, ras_p: float, L: float, R: float, n: int = 400) -> float:
+def profile_gap(
+    shape: str, p: float, ras_shape: str, ras_p: float, L: float, R: float, n: int = 400
+) -> float:
     """RMS radius difference between two profiles of the same L and R, as a fraction of R (0 = identical)."""
     xs = [(i + 0.5) * L / n for i in range(n)]
-    return math.sqrt(sum((profile(shape, p, L, R, x) - profile(ras_shape, ras_p, L, R, x)) ** 2 for x in xs) / n) / R
+    sq = sum((profile(shape, p, L, R, x) - profile(ras_shape, ras_p, L, R, x)) ** 2 for x in xs)
+    return math.sqrt(sq / n) / R
 
 
 def named_by_profile(shape: str, p: float, L: float, R: float) -> list[tuple[str, float]]:
     """RAS named shapes sorted by profile gap to the OpenRocket profile."""
-    return sorted(((nm, profile_gap(shape, p, *RAS_NAMED[nm], L, R)) for nm in RAS_NAMED), key=lambda t: t[1])
+    gaps = [(nm, profile_gap(shape, p, *RAS_NAMED[nm], L, R)) for nm in RAS_NAMED]
+    return sorted(gaps, key=lambda t: t[1])
 
 
-def power_n_by_profile(shape: str, p: float, L: float, R: float, lo: float = 0.05, hi: float = 1.0) -> tuple[float, float]:
+def power_n_by_profile(
+    shape: str, p: float, L: float, R: float, lo: float = 0.05, hi: float = 1.0
+) -> tuple[float, float]:
     """(n, gap): the RAS Power Law exponent in [lo, hi] whose profile is closest to the OpenRocket profile."""
     grid = [lo + (hi - lo) * i / 40 for i in range(41)]
     k = min(range(41), key=lambda i: profile_gap(shape, p, "power", grid[i], L, R, 200))
     a, b = grid[max(k - 1, 0)], grid[min(k + 1, 40)]
+    def gap(n: float) -> float:
+        return profile_gap(shape, p, "power", n, L, R, 200)
+
     g = (math.sqrt(5) - 1) / 2
     for _ in range(40):  # golden section inside the bracketing grid cells
         c, d = b - g * (b - a), a + g * (b - a)
-        if profile_gap(shape, p, "power", c, L, R, 200) < profile_gap(shape, p, "power", d, L, R, 200):
+        if gap(c) < gap(d):
             b = d
         else:
             a = c

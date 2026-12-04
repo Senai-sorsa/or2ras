@@ -9,3 +9,10 @@ __pycache__/
 tools/rashost/
 tools/*/build/
 tests/fixtures/or_examples/
+
+# GUI runner (kept out of the repo)
+tools/rasgui/
+logs/gui_checks/
+_trash/
+.claude/
+tests/test_rasgui_plan.py

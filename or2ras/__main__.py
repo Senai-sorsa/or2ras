@@ -1,5 +1,12 @@
+"""python -m or2ras [rocket.ork]: the window. The typed command line is python -m or2ras.type."""
 import sys
 
-from .cli import main
+args = sys.argv[1:]
+if len(args) > 1 or (args and args[0].startswith("-")):  # typed options belong to the command line
+    print("or2ras: the window takes only a .ork; for options use: python -m or2ras.type " + " ".join(args),
+          file=sys.stderr)
+    sys.exit(2)
 
-sys.exit(main())
+from .ui2 import run  # noqa: E402
+
+sys.exit(run(args[0] if args else None))

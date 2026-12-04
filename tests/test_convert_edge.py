@@ -2,13 +2,17 @@
 
 import math
 import re
+import xml.etree.ElementTree as ET
 
 import pytest
 
 from or2ras.cdx1 import read_string
+from or2ras.steps.common import ConversionError
 from or2ras.decisions import DecisionError
 from or2ras.gui_rules import gui_violations
-from or2ras.oracles import ras_available
+from or2ras.issues import IssueLog
+from or2ras.ork import parse
+from verify.oracles import ras_available
 
 from .conftest import IN, body, conv, decided, doc, freeform, lug, msgs, nose, rail, stage, transition, trap, tube
 
@@ -27,7 +31,7 @@ def test_plain_rocket_maps_one_to_one():
     f = bt.fin
     assert (f.count, f.chord, f.span, f.sweep, f.tip_chord) == pytest.approx((4, 0.2 / IN, 0.1 / IN, 0.05 / IN, 0.1 / IN))
     assert f.location == pytest.approx(f.chord)  # flush with the aft end
-    assert {d.id for d in r.decisions} <= {"surface", "turbulence", "modified-barrowman"}
+    assert {d.id for d in r.decisions} <= {"surface", "turbulence", "modified-barrowman", "nozzle:sustainer"}
 
 
 def test_fin_offset_from_bottom():
@@ -66,6 +70,7 @@ def test_airfoil_recommends_the_rounded_section_at_any_mach(mach, expect):
 def test_counts_ras_takes_directly(n):
     r = conv(simple(trap(n=n)))
     assert r.design.parts[1].fin.count == n and not any(k.startswith("fin-count") for k in decided(r))
+    assert not gui_violations(r.design)  # 3-8 fins open in RAS without the "Fin Count not handled!" popup
 
 
 @pytest.mark.parametrize("n,expect", [(1, 3), (2, 3), (9, 8), (12, 8)])
@@ -74,6 +79,7 @@ def test_fin_count_out_of_range_recommends_same_shape(n, expect):
     r = conv(simple(trap(n=n)))
     f = r.design.parts[1].fin
     assert f.count == expect and decided(r)["fin-count:Fins"] == "nearest"
+    assert not gui_violations(r.design)  # 2 or 9 fins would pop "Fin Count not handled!" in RAS (probed 12-02)
     assert (f.chord, f.tip_chord, f.span, f.sweep) == pytest.approx((0.2 / IN, 0.1 / IN, 0.1 / IN, 0.05 / IN))
 
 
@@ -87,7 +93,16 @@ def test_fin_count_has_no_cna_resizing_choice():
 def test_valid_many_fins_note_ras_count_factor(n, note):
     r = conv(simple(trap(n=n)))
     assert r.design.parts[1].fin.count == n and "fin-count:Fins" not in decided(r)
-    assert any("0.875" in i.message for i in r.issues.issues) == note
+    assert any("lift than OpenRocket" in i.message for i in r.issues.issues) == note  # 5-6 less, 8 more
+
+
+@pytest.mark.parametrize("s,note", [(0.025, "12% less"), (0.1, "4% less"), (0.2, None)])
+def test_many_fins_note_follows_the_span(s, note):
+    """audit M1: RAS's 5-8 fin factor is (1 + k/2) / (1 + k), k = r / (s + r) (probed 12-02); against OpenRocket's
+    0.913 for 6 fins that is -12 % at s/R 0.5, -4 % at 2 and under 1 % at 4 (no note). It was a flat 0.875."""
+    r = conv(simple(trap(n=6, s=s)))
+    got = [i.message for i in r.issues.issues if "lift than OpenRocket" in i.message]
+    assert [note in m for m in got] == ([True] if note else [])
 
 
 def test_fin_count_nearest_and_drop():
@@ -109,7 +124,33 @@ def test_freeform_fins_best_fit_outline():
     assert f.chord == pytest.approx(0.2 / IN) and f.count == 3 and f.span == pytest.approx(0.1 / IN)
     assert f.location == pytest.approx(f.chord)
     assert any("best-fit trapezoid" in m for m in msgs(r, "warn"))
-    assert "fin-shape:FF" not in decided(r)  # one geometric answer: no area/centroid-equivalent option
+    # Geometry first (11-29): only the fit is listed, no area/centroid-equivalent option; a typed tip is allowed
+    assert decided(r)["fin-shape:FF"] == "fit"
+    d = next(d for d in r.decisions if d.id == "fin-shape:FF")
+    assert [c.key for c in d.choices] == ["fit"] and d.custom.prefix == "tip" and d.asked
+
+
+def test_freeform_fins_take_a_typed_tip_chord():
+    """user 12-02: the fin-shape dropdown takes any tip chord 0..2x root; root and span stay, the sweep is fitted."""
+    from or2ras import fins as finsmod
+    pts = [(0, 0), (0.05, 0.08), (0.12, 0.1), (0.15, 0.02), (0.2, 0)]
+    fit = conv(simple(freeform(pts, n=3))).design.parts[1].fin
+    r = conv(simple(freeform(pts, n=3)), {"fin-shape:FF": "tip1.5"})
+    f = r.design.parts[1].fin
+    assert f.tip_chord == pytest.approx(1.5) and (f.chord, f.span) == pytest.approx((fit.chord, fit.span))
+    assert f.location == pytest.approx(fit.location)
+    # the sweep is the best one for that tip: moving it either way only grows the mismatch
+    t = finsmod.Trap(f.chord * IN, f.tip_chord * IN, f.span * IN, f.sweep * IN)
+    base = finsmod.mismatch(pts, t)
+    for dm in (-0.003, 0.003):
+        assert finsmod.mismatch(pts, finsmod.Trap(t.root, t.tip, t.span, t.sweep + dm)) > base
+    wide = conv(simple(freeform(pts, n=3)), {"fin-shape:FF": "tip6"}).design.parts[1].fin
+    assert wide.tip_chord == pytest.approx(6) and wide.sweep != pytest.approx(fit.sweep, abs=0.05)
+    assert any("trapezoid with the chosen tip chord" in m and "tip 1.500 in" in m for m in msgs(r, "warn"))
+    assert next(d for d in r.decisions if d.id == "fin-shape:FF").choice("tip1.5").label == "1.5 in, custom"
+    for bad in ("tip-1", "tip99", "tipx"):
+        with pytest.raises(DecisionError):
+            conv(simple(freeform(pts, n=3)), {"fin-shape:FF": bad})
 
 
 def test_trapezoid_drawn_as_freeform_converts_exactly():
@@ -126,6 +167,190 @@ def test_freeform_that_no_trapezoid_fits_is_major():
     r = conv(simple(freeform(pts, n=3)))
     assert any("best-fit trapezoid" in m for m in msgs(r, "major"))
 
+
+def test_interleaved_valid_fin_sets_are_offered_combining():
+    """12-03: 3 big + 3 small fins at one station, 60 deg apart. Each set is a valid RAS count, so no question was
+    asked and the second set's part had its Fins button locked in the RAS GUI. Now asked; 'separate' (the old output)
+    stays recommended (fincombine probe: combining moves RAS's CNa ~15 %, neither is the clear match)."""
+    from or2ras.gui_rules import gui_edit_traps
+    ang = '<angleoffset method="relative">60</angleoffset>'
+    xml = doc(stage(nose() + tube(L=1.0, children=trap(n=3, name="A") + trap(n=3, name="B", s=0.05, extra=ang))))
+    r = conv(xml)
+    assert decided(r)["fin-combine:A"] == "separate"
+    assert [p.fin.count for p in r.design.parts if p.fin] == [3, 3] and gui_edit_traps(r.design)
+    r = conv(xml, {"fin-combine:A": "combine"})
+    fins = [p.fin for p in r.design.parts if p.fin]
+    assert [f.count for f in fins] == [6] and fins[0].span == pytest.approx(0.075 / IN)
+    assert not gui_edit_traps(r.design) and not gui_violations(r.design)
+    # identical sets are still merged with no question (2 + 2 at 90 deg = 4 fins)
+    r = conv(doc(stage(nose() + tube(children=trap(n=2, name="A") + trap(
+        n=2, name="B", extra='<angleoffset method="relative">90</angleoffset>')))))
+    assert [p.fin.count for p in r.design.parts if p.fin] == [4] and "fin-combine:A" not in decided(r)
+    assert "fin-duplicate:B" not in decided(r)
+
+
+def test_fin_set_on_top_of_an_identical_set_is_asked():
+    """12-03: 3 + 3 identical fins at the same station and angle were written as 6 fins 60 deg apart (only a
+    spacing warning). The real outline has 3 fins, so keeping them once is recommended; 'count' is the old output."""
+    def rocket(n2=3, deg=0.0):
+        ang = f'<angleoffset method="relative">{deg}</angleoffset>'
+        return doc(stage(nose() + tube(L=1.0, children=trap(n=3 if n2 == 3 else 4, name="A") + trap(
+            n=n2, name="B", extra=ang))))
+    r = conv(rocket())
+    assert decided(r)["fin-duplicate:B"] == "once"
+    assert [p.fin.count for p in r.design.parts if p.fin] == [3] and not gui_violations(r.design)
+    assert any("on top of its fins" in i.message for i in r.issues.issues)
+    r = conv(rocket(), {"fin-duplicate:B": "count"})
+    assert [p.fin.count for p in r.design.parts if p.fin] == [6]
+    # 359.6 deg is on top of 0 (wraps round); 2 fins at 0 and 180 lie on 2 of the 4
+    assert decided(conv(rocket(deg=359.6)))["fin-duplicate:B"] == "once"
+    r = conv(rocket(n2=2))
+    assert decided(r)["fin-duplicate:B"] == "once" and [p.fin.count for p in r.design.parts if p.fin] == [4]
+    # half a gap apart (3 + 3 at 60 deg) is a real 6-fin set: no question
+    r = conv(rocket(deg=60.0))
+    assert "fin-duplicate:B" not in decided(r) and [p.fin.count for p in r.design.parts if p.fin] == [6]
+
+
+@pytest.mark.parametrize("case, way", [("nose", "aft"), ("flare", "forward"), ("behind", "forward")])
+def test_fins_off_their_tube_are_offered_sliding_onto_it(case, way):
+    """12-03: fins on a nose cone, on a flare or behind the body went to the nearest tube at the same station, with
+    the LE off that part (G5: RAS GUI blocks Save). Now asked; OpenRocket's position stays recommended."""
+    if case == "nose":
+        body = nose(children=trap(name="X", cr=0.1, ct=0.05, s=0.04)) + tube(L=0.8, children=trap(name="F"))
+    elif case == "flare":
+        body = nose() + tube(L=0.6, name="A") + transition(L=0.1, R0=0.05, R1=0.07, name="Fl").replace(
+            "</transition>", f"<subcomponents>{trap(name='X', cr=0.08, ct=0.04, s=0.05)}</subcomponents></transition>"
+        ) + tube(L=0.3, R=0.07, name="B")
+    else:
+        body = nose() + tube(L=0.8, children=trap(name="X", off=0.25))
+    xml = doc(stage(body))
+    r = conv(xml)
+    d = next(d for d in r.decisions if d.id == "fin-onto-tube:X")
+    assert d.chosen == "asdrawn" and f" {way} " in d.choices[1].label and gui_violations(r.design)
+    r = conv(xml, {"fin-onto-tube:X": "shift"})
+    assert not gui_violations(r.design)
+    assert any("slid" in i.message and way in i.message for i in r.issues.issues)
+    if way == "forward":
+        # the whole root goes onto the tube: with only the LE on it the root overhangs the flare and RAS's GUI locks
+        # OK in the Fins dialog (GUI check 12-03, offtube_flare_shift)
+        fin = next(p.fin for p in r.design.parts if p.fin is not None)
+        assert fin.location >= fin.chord - 1e-9 and "whole root" in d.choices[1].label
+    assert not any("-0.00" in i.message for i in r.issues.issues)  # 'fins start 0.00 in behind', not -0.00
+    # fins already on their tube are not asked about
+    assert "fin-onto-tube:F" not in decided(r)
+
+
+@pytest.mark.parametrize("L, cr", [(0.8, 0.2), (0.2, 0.2)])
+def test_fins_at_the_very_front_of_their_tube_are_nudged_off_it(L, cr):
+    """GUI check 12-03 (Lumina): a body tube whose fins start exactly at its front end (distance from base =
+    tube length) has Save greyed in RAS's Edit dialog; 0.0001 in less saves. Fins filling the whole tube keep
+    their trailing edge and tip."""
+    xml = doc(stage(nose() + tube(L=L, children=trap(name="F", cr=cr, method="top", off=0.0))))
+    r = conv(xml)
+    f, part = r.design.parts[1].fin, r.design.parts[1]
+    assert decided(r)["fin-front-edge:Body"] == "nudge" and not gui_violations(r.design)
+    assert f.location == pytest.approx(part.length - 1e-4) and f.chord <= f.location
+    # the whole set moves; fins filling the tube keep their trailing edge on its aft end instead
+    assert f.chord == pytest.approx(cr / IN - (1e-4 if L == cr else 0.0))
+    r = conv(xml, {"fin-front-edge:Body": "keep"})
+    assert r.design.parts[1].fin.location == pytest.approx(part.length)
+    assert any("equals the tube length" in v for v in gui_violations(r.design))
+    # fins a little behind the front end are not asked about
+    assert "fin-front-edge:Body" not in decided(conv(doc(stage(nose() + tube(L=0.8, children=trap(
+        name="F", method="top", off=0.01))))))
+
+
+@pytest.mark.parametrize("sus_fins, off, offered", [
+    (trap(name="SF", method="top", off=0.3), 0.0, ["ahead", "shift"]),  # tube in front is finless at its end
+    (trap(name="SF"), 0.0, ["shift"]),  # sustainer fins end at its base: nothing to cut the cone from
+    (trap(name="SF"), 0.02, ["shift", "short"]),  # fins 0.79 in behind the front: a shorter cone fits
+])
+def test_wider_booster_fins_under_the_shoulder_are_asked(sus_fins, off, offered):
+    # HANDOFF 6(a): OR's flat step has no shoulder; RAS's cone would sit under the fins (G5, Save greyed)
+    x = doc(stage(nose(L=0.3) + tube(L=0.8, children=sus_fins), "Sus"),
+            stage(tube(L=0.5, R=0.06, name="BT", children=trap(name="BF", cr=0.15, ct=0.08, s=0.1, method="top",
+                                                               off=off)), "Boost"))
+    r = conv(x, {"stages": "boosters"})
+    q = next(d for d in r.decisions if d.id == "booster-shoulder:Boost")
+    assert [c.key for c in q.choices] == offered and q.chosen == offered[0]
+    def stack(d):  # a Booster's shoulder adds length in front of it
+        return sum(p.length + (p.shoulder_length if p.kind == "Booster" else 0) for p in d.parts)
+    for key in offered:
+        d = conv(x, {"stages": "boosters", "booster-shoulder:Boost": key}).design
+        b = d.boosters[0]
+        assert not gui_violations(d) and b.fin.location <= b.length + 1e-9
+        # every pick keeps the stack length; 'ahead' and 'short' keep the fins' station, 'shift' moves them aft
+        assert stack(d) == pytest.approx(stack(r.design))
+        assert d.parts[1].length == pytest.approx(0.8 / 0.0254 - (b.shoulder_length if key == "ahead" else 0))
+
+
+@pytest.mark.parametrize("offs, L", [((0.0, 0.3), 0.5), ((0.0, 0.2, 0.4), 0.6)])
+def test_booster_front_fin_set_under_the_shoulder_keeps_every_set(offs, L):
+    # the front set starts under the shoulder: the booster-shoulder question fixes it, so no set is dropped
+    fins = "".join(trap(name=f"BF{k}", cr=0.08, ct=0.04, s=0.1, method="top", off=o) for k, o in enumerate(offs))
+    x = doc(stage(nose(L=0.3) + tube(L=0.8, children=trap(name="SF", method="top", off=0.3)), "Sus"),
+            stage(tube(L=L, R=0.06, name="BT", children=fins), "Boost"))
+    for key in ("ahead", "shift"):
+        r = conv(x, {"stages": "boosters", "booster-shoulder:Boost": key})
+        assert decided(r)["booster-fins:Boost"] == "tube" and not gui_violations(r.design)
+        assert [p.kind for p in r.design.parts[1:]] == ["BodyTube", "Booster"] + ["BodyTube"] * (len(offs) - 1)
+        assert not any(i.level == "major" for i in r.issues.issues)
+        b = r.design.boosters[0]
+        assert b.fin.location == pytest.approx(b.length)
+
+@pytest.mark.parametrize("off, offered", [(0.0, ["shift"]), (0.03, ["shift", "short"])])
+def test_second_booster_fins_under_the_shoulder_are_asked_without_ahead(off, offered):
+    # the part in front is the first Booster, not a BodyTube: the cone is not cut from it
+    x = doc(stage(nose(L=0.3) + tube(L=0.8, children=trap(name="SF", method="top", off=0.3)), "Sus"),
+            stage(tube(L=0.5, R=0.06, name="B1", children=trap(name="F1", cr=0.12, method="top", off=0.2)), "Boost1"),
+            stage(tube(L=0.5, R=0.07, name="B2", children=trap(name="F2", cr=0.15, ct=0.08, method="top", off=off)),
+                  "Boost2"))
+    q = next(d for d in conv(x, {"stages": "boosters"}).decisions if d.id == "booster-shoulder:Boost2")
+    assert [c.key for c in q.choices] == offered
+    for key in offered:
+        d = conv(x, {"stages": "boosters", "booster-shoulder:Boost2": key}).design
+        b = d.boosters[1]
+        assert not gui_violations(d) and b.fin.location <= b.length + 1e-9
+
+@pytest.mark.parametrize("behind_in, asked", [(2e-5, True), (6e-5, False)])
+def test_fins_equal_to_the_tube_length_only_at_4_decimals_count_as_on_the_front(behind_in, asked):
+    # Lumina: 13.43399 vs 13.434 in; RAS keeps 4 decimals, so 2e-5 in behind the front is still on it, 6e-5 is not
+    xml = doc(stage(nose() + tube(L=10 * IN, children=trap(name="F", cr=0.1, method="top", off=behind_in * IN))))
+    r = conv(xml)
+    f = r.design.parts[1].fin
+    assert ("fin-front-edge:Body" in decided(r)) is asked and not gui_violations(r.design)
+    assert f.location == pytest.approx(10 - 1e-4 if asked else 10 - behind_in, abs=1e-9)
+    if asked:
+        assert any("equals the tube length" in v
+                   for v in gui_violations(conv(xml, {"fin-front-edge:Body": "keep"}).design))
+
+
+@pytest.mark.parametrize("cr", [0.06, 0.1])
+def test_fins_at_the_very_front_of_a_boattail_are_nudged_off_it(cr):
+    # GUI check 12-03 (btedge): a BoatTail greys Save like a body tube; the nudged files save
+    fins = trap(name="BF", cr=cr, ct=0.03, s=0.05, sw=0.03, method="top")
+    bt = transition(L=0.1, R0=0.05, R1=0.04, name="BT").replace(
+        "</transition>", f"<subcomponents>{fins}</subcomponents></transition>")
+    r = conv(doc(stage(nose() + tube(L=0.8) + bt)))
+    part = r.design.parts[-1]
+    assert part.kind == "BoatTail" and decided(r)["fin-front-edge:BT"] == "nudge" and not gui_violations(r.design)
+    assert part.fin.location == pytest.approx(part.length - 1e-4) and part.fin.chord <= part.fin.location
+
+
+def test_split_after_combined_fins_cuts_behind_the_combined_root():
+    # A (1 fin, root 0.1 m) and B (2 fins, root 0.3 m) share an LE and combine into one set with a
+    # 0.233 m root; C behind them makes a split. The cut must clear the combined root, not just A's
+    # (audit M9: it was cut at A's end, leaving the combined fins overhanging the cut)
+    fins = (
+        trap(n=1, cr=0.1, ct=0.05, name="A", method="top", off=0.2)
+        + trap(n=2, cr=0.3, ct=0.1, name="B", method="top", off=0.2)
+        + trap(n=4, cr=0.1, ct=0.05, name="C", method="top", off=0.5)
+    )
+    r = conv(doc(stage(nose() + tube(L=1.0, children=fins))))
+    assert decided(r)["fin-combine:A"] == "combine"
+    front = r.design.parts[1]
+    assert front.fin.chord == pytest.approx((0.1 + 2 * 0.3) / 3 / IN)
+    assert front.fin.location >= front.fin.chord  # the fins end on their own tube
 
 def test_boattail():
     r = conv(simple(extra_body=transition(L=0.1, R0=0.05, R1=0.035)))
@@ -155,6 +380,20 @@ def test_equal_diameter_tubes_merge_or_chain():
     assert all(p.diameter == pytest.approx(0.1 / IN) for p in parts)
 
 
+def test_fin_root_overhanging_onto_a_plain_tube_folds_it_in():
+    # 12-03 Nimitz: a root longer than its tube overhangs the next tube and RAS's GUI locks Fins OK; the
+    # equal-diameter finless tube behind is folded in (same outline), so the whole root is on one part
+    xml = doc(stage(nose() + tube(L=0.1, name="A", children=trap(cr=0.2, method="top"))
+                    + tube(L=0.3, name="B") + tube(L=0.2, R=0.06, name="C")))
+    r = conv(xml)
+    a = next(p for p in r.design.parts if p.fin is not None)
+    assert a.kind == "BodyTube" and a.length == pytest.approx(0.4 / IN)
+    assert a.fin.location == pytest.approx(0.4 / IN, abs=2e-4)  # less the 1e-4 fin-front-edge nudge
+    assert a.fin.chord <= a.fin.location
+    assert sum(p.length for p in body(r)[1:]) == pytest.approx(0.6 / IN)
+    assert not gui_violations(r.design)
+
+
 def test_step_up_becomes_fincan():
     xml = doc(stage(nose() + tube(L=0.8, name="A") + tube(L=0.3, R=0.055, name="Can", children=trap())))
     r = conv(xml)
@@ -174,12 +413,77 @@ def test_fincan_shoulder_steeper_choice():
     assert [m for m in msgs(r, "warn") if "30 deg cone shoulder" in m]
 
 
+def test_fincan_shoulder_takes_any_angle_in_range():
+    # user 12-02: the window's dropdown / ramp<angle> at the prompt gives any 5-45 deg cone, not only 15 / 30
+    xml = doc(stage(nose() + tube(L=0.8, name="A") + tube(L=0.3, R=0.055, name="Can", children=trap())))
+    rise = (0.11 - 0.10) / 2 / IN
+    r = conv(xml, {"fincan-shoulder:Can": "ramp22.5"})
+    assert r.design.parts[-1].shoulder_length == pytest.approx(rise / math.tan(math.radians(22.5)))
+    d = next(d for d in r.decisions if d.id == "fincan-shoulder:Can")
+    assert d.choice("ramp22.5").label.startswith("22.5 deg cone (")
+    for bad in ("ramp60", "ramp0", "rampx", "rampnan"):
+        with pytest.raises(DecisionError):
+            conv(xml, {"fincan-shoulder:Can": bad})
+
+
+def test_fincan_shoulder_held_inside_a_short_tube_in_front():
+    # 12-03 probe: a 0.79 in tube in front and a 15 deg cone gave can + shoulder > the tube (guide §6.7, GUI blocked)
+    xml = doc(stage(nose() + tube(L=0.02, name="A") + tube(L=0.3, R=0.065, name="Can", children=trap())))
+    for pick in ("ramp15", "ramp5"):
+        r = conv(xml, {"fincan-shoulder:Can": pick})
+        under, fc = r.design.parts[-2:]
+        assert fc.kind == "FinCan" and fc.shoulder_length == pytest.approx(0.02 / IN - 0.01)
+        assert not gui_violations(r.design)
+        assert [m for m in msgs(r, "warn") if m.startswith("FinCan shoulder held to 0.78 in, a 37.2 deg cone")]
+        # the question (and the window's dropdown) already shows the held length
+        d = next(d for d in r.decisions if d.id == "fincan-shoulder:Can")
+        assert d.choice("ramp15").label == "15 deg cone, held to 37 deg (0.78 in)" and d.custom.cap == pytest.approx(0.7774, abs=1e-4)
+        assert d.custom.length(45) < d.custom.cap == d.custom.length(20)
+    held = [i for i in r.issues.issues if i.message.startswith("FinCan shoulder held")]
+    assert held and held[0].fix == ""  # 37 deg: RAS's supersonic drag still sensible
+    # a 0.01 m tube in front holds a 57 deg cone: the log says the supersonic CD is not meaningful
+    r = conv(doc(stage(nose() + tube(L=0.01, name="A") + tube(L=0.3, R=0.065, name="Can", children=trap()))))
+    held = [i for i in r.issues.issues if i.message.startswith("FinCan shoulder held")]
+    assert len(held) == 1 and "a 57.0 deg cone" in held[0].message and held[0].fix.startswith("over 45 deg RAS's supersonic CD")
+    # room enough: untouched and silent
+    r = conv(doc(stage(nose() + tube(L=0.8, name="A") + tube(L=0.3, R=0.065, name="Can", children=trap()))))
+    assert r.design.parts[-1].shoulder_length == pytest.approx(0.005 * 3 / IN / math.tan(math.radians(15)))
+    assert not [m for m in msgs(r) if "held to" in m]
+    assert next(d for d in r.decisions if d.id == "fincan-shoulder:Can").custom.cap == pytest.approx(0.8 / IN - 0.01)
+
+@pytest.mark.parametrize("front", ["", "lug", "rail"])
+@pytest.mark.parametrize("LA", [0.02, 0.8])
+@pytest.mark.parametrize("pick,angle", [("ramp15", 15), ("ramp45", 45), ("22.5", 22.5)])
+def test_fincan_shoulder_written_is_the_one_shown(front, LA, pick, angle):
+    """12-03 sweep: the question's length (custom.length, held by its cap) is the one written, folded or not.
+    A rail on both tubes keeps them apart: the joint moves forward instead (it broke guide §6.7 at any length)"""
+    ahead = {"": "", "lug": lug(name="L1"), "rail": rail(name="R1", off=0.0)}[front]
+    can = trap() + lug(name="L2", off=0.1) + rail(name="R2", off=0.15)
+    r = conv(doc(stage(nose() + tube(L=LA, name="A", children=ahead) + tube(L=0.3, R=0.065, name="Can", children=can))),
+             {"fincan-shoulder:Can": pick})
+    fc = r.design.parts[-1]
+    d = next(d for d in r.decisions if d.id == "fincan-shoulder:Can")
+    assert fc.kind == "FinCan" and fc.shoulder_length == pytest.approx(d.custom.length(angle))
+    if pick.startswith("ramp"):
+        label = d.choice(pick).label
+        assert label.startswith(f"{angle} deg cone") and f"({fc.shoulder_length:.2f} in)" in label
+        assert ("held to" in label) == (d.custom.length(angle) == d.custom.cap)
+    assert d.custom.cap < math.inf and not gui_violations(r.design)
+    split = r.design.parts[-3].kind == "BodyTube"
+    assert split == (front == "rail")
+    assert sum(p.length for p in r.design.parts[1:-1]) == pytest.approx((LA + 0.3) / IN)  # outline kept
+    assert any(m.startswith("Tube joint moved") for m in msgs(r, "info")) == split
+    # past 45 deg RAS's supersonic shoulder drag runs away (12-03 probe: M1.2 CD 0.83 at 15 deg, 2.86 at 57)
+    assert math.degrees(math.atan((fc.diameter - fc.inside_diameter) / 2 / fc.shoulder_length)) < 45
+
+
 def test_fincan_overlays_a_tube_so_length_is_kept():
-    # RAS FinCan is a sleeve over the aft end of the tube in front (probed #21): the tube must be written under it
+    # RAS FinCan is a sleeve over the aft end of the tube in front (probed #21): the tube must be written under it;
+    # it is folded into tube A in front (same outline, audit C2: can + shoulder then fit inside it, guide §6.7)
     xml = doc(stage(nose() + tube(L=0.8, name="A") + tube(L=0.3, R=0.055, name="Can", children=trap())))
     parts = conv(xml).design.parts
     under, fc = parts[-2], parts[-1]
-    assert under.kind == "BodyTube" and under.length == pytest.approx(fc.length) and under.fin is None
+    assert under.kind == "BodyTube" and under.length == pytest.approx(1.1 / IN) and under.fin is None
     assert under.diameter == pytest.approx(0.1 / IN) and fc.inside_diameter == pytest.approx(under.diameter)
     assert sum(p.length for p in parts if p.kind != "FinCan") == pytest.approx((0.3 + 1.1) / IN)
     plain = conv(doc(stage(nose() + tube(L=0.8, name="A") + tube(L=0.3, name="T", children=trap())))).design.parts
@@ -201,6 +505,38 @@ def test_step_down_needs_ramp():
     assert any("step" in m.lower() for m in msgs(r2))
 
 
+@pytest.mark.parametrize("pick, angle", [("ramp", 15.0), ("ramp30", 30.0), ("ramp7.5", 7.5)])
+def test_step_ramp_takes_a_typed_angle(pick, angle):
+    """user 12-02 dropdowns: the step ramp's cone angle is typed like the FinCan shoulder's (ramp<deg>, 5-45)."""
+    xml = doc(stage(nose() + tube(L=0.6, name="A") + tube(L=0.5, R=0.04, name="B", children=trap())))
+    r = conv(xml, {"step:B": pick})
+    ramp = next(p for p in r.design.parts if p.kind == "Transition")
+    assert ramp.length == pytest.approx(0.01 / IN / math.tan(math.radians(angle)))
+    assert sum(p.length for p in r.design.parts) == pytest.approx((0.3 + 1.1) / IN)  # length kept
+    assert decided(r)["step:B"] == pick
+    # the log says how to change it, like the FinCan shoulder's
+    assert any("ramp5-ramp45 at step:B" in i.fix for i in r.issues.issues if "conical ramp" in i.message)
+    with pytest.raises(DecisionError):
+        conv(xml, {"step:B": "ramp60"})
+
+
+def test_step_ramp_says_when_its_angle_is_overruled():
+    """12-03: ramp5 on a short tube was written 7.6 deg, and any angle on a can with fins 1 cm back 26.6 deg, unsaid."""
+    def held(r):
+        return [m for m in msgs(r, "warn") if m.startswith("step ramp held to")]
+    short = doc(stage(nose() + tube(L=0.6, name="A") + tube(L=0.15, R=0.04, name="B", children=trap())))
+    assert not held(conv(short, {"step:B": "ramp20"}))  # 1.08 in fits: nothing to say
+    (m,) = held(conv(short, {"step:B": "ramp5"}))
+    assert "held to 2.95 in, a 7.6 deg cone instead of 5 deg (4.50 in): it must leave at least half the tube" in m
+    can = tube(L=0.3, R=0.055, name="Can", children=trap(cr=0.29, ct=0.1, s=0.05))  # fin LE 0.01 m behind the step
+    (m,) = held(conv(doc(stage(nose() + tube(L=0.8, name="A") + can)), {"step:Can": "ramp"}))
+    assert "26.6 deg cone instead of 15 deg" in m and "fins' root leading edge" in m
+    # ...and the window's dropdown / length field show the held length, not rise / tan(angle)
+    cu = next(d for d in conv(short, {"step:B": "ramp5"}).decisions if d.id == "step:B").custom
+    assert cu.cap == pytest.approx(2.95, abs=0.005) and cu.length(5) == cu.cap and cu.length(20) < cu.cap
+    assert cu.label_of(5) == "5 deg cone, held to 8 deg (2.95 in), custom"
+    assert cu.label_of(20) == "20 deg cone (1.08 in), custom"
+
 def lug_entries(r):
     tubes = [p for p in r.design.parts if p.kind == "BodyTube"]
     return tubes, sum(p.lug_length > 0 for p in tubes)
@@ -221,6 +557,15 @@ def test_lugs_pair_into_ras_entries():
     assert lug_entries(r)[1] == 1 and any("RAS counts 2" in m for m in msgs(r, "warn"))
 
 
+def test_one_button_on_each_of_two_tubes_is_one_pair():
+    """audit H6: pairs are counted over the body, so this is one RAS entry (2 buttons), not 2 entries (4)"""
+    r = conv(doc(stage(nose() + tube(L=0.5, name="A", children=rail(name="R1", n=1))
+                       + tube(L=0.5, name="B", children=trap() + rail(name="R2", n=1)))))
+    assert sum(p.rail_diameter > 0 for p in r.design.parts) == 1
+    assert any("2 rail guides -> 1 RAS entry" in m for m in msgs(r, "info"))
+    assert not any("RAS counts" in m for m in msgs(r, "warn"))
+
+
 def test_odd_rail_button_count_warns():
     r = conv(simple(trap() + rail(n=3)))
     assert sum(p.rail_diameter > 0 for p in r.design.parts) == 2 and any("RAS counts 4" in m for m in msgs(r, "warn"))
@@ -229,8 +574,9 @@ def test_odd_rail_button_count_warns():
 @pytest.mark.parametrize("R,level", [(0.004, "info"), (0.01, "warn")])
 def test_lug_drag_note_scales_with_diameter_squared(R, level):
     r = conv(simple(trap() + lug(R=R)))
-    notes = [m for m in msgs(r, level) if "lug" in m and "dCD" in m]
-    assert len(notes) == 1 and f"{5.75 * (2 * R / 0.1) ** 2:.3f}" in notes[0]
+    # level from dCD = 5.75 (d/Dref)^2 against 0.05; the number itself is not printed (user 11-30)
+    notes = [m for m in msgs(r, level) if "launch lug" in m and "more drag" in m]
+    assert len(notes) == 1 and "dCD" not in notes[0]
 
 
 
@@ -240,8 +586,30 @@ def test_rail_buttons_map_to_one_guide_entry(D, H, level):
     bt = r.design.parts[1]
     assert (bt.rail_diameter, bt.rail_height) == pytest.approx((D / IN, H / IN))  # one button's size (#2)
     assert any("2 rail guides -> 1 RAS entry" in m for m in msgs(r, "info"))
-    dcd = 6.73 * D * H / 0.1 ** 2  # d*h/Dref^2 is unit-free
-    assert sum(f"dCD {dcd:.3f}" in m and "rail guide" in m for m in msgs(r, level)) == 1
+    # level from dCD = 6.73 d h / Dref^2 (unit-free) against 0.05
+    assert sum("more drag" in m and "rail guide" in m for m in msgs(r, level)) == 1
+
+
+@pytest.mark.parametrize("guide,what,mach,level", [
+    (lug(R=0.004), "launch lug", None, "info"),  # dCD 5.75 x 0.0064 = 0.037 at M0.3
+    (lug(R=0.004), "launch lug", 0.9, "info"),  # the lug's K is flat to M0.9
+    (lug(R=0.004), "launch lug", 2.0, "warn"),  # ~8.7 supersonic: 0.055
+    (rail(D=0.01, H=0.006), "rail guide", None, "info"),  # 6.73 x 0.006 = 0.040 at M0.3
+    (rail(D=0.01, H=0.006), "rail guide", 0.9, "warn"),  # peaks 12.0 at M0.9: 0.072
+    (rail(D=0.01, H=0.006), "rail guide", 3.0, "warn"),  # passed through M0.9 on the way up
+])
+def test_guide_drag_level_follows_the_flights_mach(guide, what, mach, level):
+    """audit M2 (probed 12-02, tools/probes/ras_guide_mach.py): a guide is rated by the highest RAS K up to max Mach"""
+    sim = "" if mach is None else (f"<simulations><simulation><flightdata maxmach=\"{mach}\"/></simulation>"
+                                   "</simulations>")
+    r = conv(doc(stage(nose() + tube(children=trap() + guide)), sim=sim))
+    assert sum(what in m and "more drag" in m for m in msgs(r, level)) == 1
+
+
+def test_rail_height_runs_to_the_screw_top():
+    """manual p. 17: RAS height is to the top of the screw head; OR keeps the screw head in <screwheight>"""
+    xml = simple(trap() + rail(D=0.01, H=0.004)).replace("<height>0.004</height>", "<height>0.004</height><screwheight>0.001</screwheight>")
+    assert conv(xml).design.parts[1].rail_height == pytest.approx(0.005 / IN)
 
 
 def test_canards_and_main_fins_split_tube():
@@ -270,6 +638,26 @@ def test_unlike_sets_separate_keeps_each_shape():
 def _tf(n=6, L=0.1, radius="0.02", t=0.001):
     return (f"<tubefinset><name>TF</name><finish>normal</finish><fincount>{n}</fincount><length>{L}</length>"
             f"<radius>{radius}</radius><thickness>{t}</thickness></tubefinset>")
+
+
+def test_dropped_tube_fins_leave_the_surface_finish_alone():
+    """audit M12: dropped tube fins are not in the RAS file, so their finish must not pick RAS's surface"""
+    tf = _tf(n=8, L=0.6, radius="0.05", t=0.002).replace("normal", "rough")
+    body = nose(finish="polished") + tube(L=0.8, finish="polished", children=trap().replace("normal", "polished") + tf)
+    surface = {pick: next(d.chosen for d in conv(doc(stage(body)), {"tube-fins:TF": pick}).decisions
+                          if d.id.startswith("surface")) for pick in ("same", "drop")}
+    assert surface["same"] == "Cast Iron (Very Rough)" and surface["drop"] != surface["same"]
+
+
+def test_dropped_planar_fin_set_leaves_the_surface_finish_alone():
+    """audit M12 follow-up: a fin set dropped at fin-count is not in the RAS file, so its finish must not pick
+    RAS's surface (the area is recorded in _fin, once a set is kept)"""
+    rough = trap(n=2, name="Rough", s=0.3, cr=0.4, ct=0.3).replace("normal", "rough")
+    body = nose(finish="polished") + tube(finish="polished", children=trap().replace("normal", "polished") + rough)
+    surface = {pick: next(d.chosen for d in conv(doc(stage(body)), {"fin-combine:Rough": "separate",
+                                                                    "fin-count:Rough": pick}).decisions
+                          if d.id == "surface") for pick in ("nearest", "drop")}
+    assert surface == {"nearest": "Rough Camouflage Paint", "drop": "Polished"}
 
 
 def _g(s, R, L):  # Barrowman rectangular-fin CNa shape, independent of the converter's copy
@@ -372,7 +760,7 @@ def test_booster_tail_becomes_trailing_boattail():
     assert b.fin.location == pytest.approx(b.fin.chord)
     back = read_string(d.xml).parts[-1]
     assert back.boattail_length == pytest.approx(0.06 / IN, abs=1e-5) and back.rear_diameter == pytest.approx(0.07 / IN, abs=1e-5)
-    assert any("#19" in m and "ignore" in m and "G8" in m for m in msgs(d, "warn"))
+    assert any("ignore them" in m and "ends at the tail" in m for m in msgs(d, "warn"))
     from or2ras.gui_rules import gui_edit_traps, gui_violations
     assert gui_violations(d.design) == [] and gui_edit_traps(d.design) == []
     r = conv(xml)
@@ -384,7 +772,7 @@ def test_booster_tail_becomes_trailing_boattail():
     assert b.fin.location == pytest.approx(b.fin.chord)  # measured from the cylinder's aft end, not the tail's
     assert read_string(r.xml).parts[-1].kind == "BoatTail"
     assert gui_violations(r.design) == [] and gui_edit_traps(r.design) == []  # G2
-    assert any("G2" in m and "Location skips" in m for m in msgs(r, "warn"))
+    assert any("BoatTail part" in m and "Location skips" in m for m in msgs(r, "warn"))
 
 
 def test_booster_flare_becomes_trailing_transition():
@@ -399,7 +787,7 @@ def test_booster_flare_becomes_trailing_transition():
     assert b.length == pytest.approx(0.5 / IN) and tr.length == pytest.approx(0.06 / IN)
     assert tr.rear_diameter == pytest.approx(0.2 / IN) and b.fin.location == pytest.approx(b.fin.chord)
     assert tr.location == pytest.approx(b.location + b.length)
-    assert any("#60" in m and "G3" in m for m in msgs(r, "warn"))
+    assert any("Transition after the booster" in m for m in msgs(r, "warn"))
     from or2ras.gui_rules import gui_violations
     assert gui_violations(r.design) == []
     parts = read_string(r.xml).parts
@@ -422,7 +810,7 @@ def test_inner_booster_flare_kept_as_transition():
     assert tr.rear_diameter == pytest.approx(0.14 / IN) and b2.diameter == pytest.approx(0.14 / IN)
     assert b2.shoulder_length == 0 and b1.length == pytest.approx(0.3 / IN)
     assert tr.location == pytest.approx(b1.location + b1.length) and b2.location == pytest.approx(tr.location + tr.length)
-    assert any("G15" in m for m in msgs(r, "warn"))
+    assert any("Transition after the booster" in m for m in msgs(r, "warn"))
     from or2ras.gui_rules import gui_edit_traps, gui_violations
     assert gui_violations(r.design) == [] and gui_edit_traps(r.design) == []
     back = read_string(r.xml).parts
@@ -481,8 +869,8 @@ def test_sustainer_tail_nests_in_booster_which_absorbs_its_length():
 
 def test_fincan_location_is_the_tube_under_it():
     xml = doc(stage(nose() + tube(L=0.8, name="A") + tube(L=0.3, R=0.055, name="Can", children=trap())))
-    under, fc = conv(xml).design.parts[-2:]
-    assert fc.location == pytest.approx(under.location)
+    under, fc = conv(xml).design.parts[-2:]  # the under-tube is folded into A (audit C2): the can ends with it
+    assert fc.location == pytest.approx(under.location + under.length - fc.length)
 
 
 def test_intermediate_booster_tail_dropped():
@@ -518,7 +906,7 @@ def test_finless_booster_recommends_merge():
     r = conv(xml)
     assert decided(r)["stages"] == "merge" and not r.design.boosters and r.ok
     r2 = conv(xml, {"stages": "boosters"})
-    assert not r2.ok and any("--choice stages=merge" in i.fix for i in r2.issues.issues if i.level == "error")
+    assert not r2.ok and any("'merge' at the stages choice" in i.fix for i in r2.issues.issues if i.level == "error")
 
 
 def test_more_than_two_boosters():
@@ -605,6 +993,27 @@ def test_oblate_nose_asks_lengthen_or_power_law():
     assert np_.shape == "Power Law" and np_.length == pytest.approx(0.02 / IN) and 0 < np_.power_law <= 1
     assert all(any("#59" in m for m in msgs(x, "warn")) for x in (r_l, r_p))
 
+def test_zero_thickness_fins_written_but_flagged_major():
+    # audit H9(1): RAS's engine runs t = 0 (#58) but its GUI needs t > 0 (guide §3.3); kept as drawn, flagged major
+    r = conv(doc(stage(nose() + tube(children=trap(t=0.0)))))
+    assert next(p.fin for p in r.design.parts if p.fin).thickness == 0.0
+    assert any("thickness must be > 0" in m for m in msgs(r, "major"))
+
+
+@pytest.mark.parametrize("shape, want", [("Ogive", "Tangent Ogive"), ("", "Tangent Ogive"), ("CONICAL", "Conical")])
+def test_shape_check_reads_any_case_and_empty_tag(shape, want):
+    # audit H4: _check_sizes rejected what the nose reader accepts (lower-cased, empty -> ogive)
+    r = conv(doc(stage(nose(shape=shape) + tube(children=trap()))))
+    assert r.design.parts[0].shape == want
+
+
+@pytest.mark.parametrize("p,n,major", [(0.0, 0.0, False), (1.5, 1.0, True)])
+def test_power_law_exponent_range_is_zero_to_one(p, n, major):
+    # audit C12 / #67: RAS runs n = 0 (flat face), so only n > 1 is clamped (p = 1 is Conical, so 1.5 is used)
+    r = conv(doc(stage(nose(shape="power", p=p) + tube(children=trap()))))
+    assert r.design.parts[0].power_law == pytest.approx(n) and any("0..1" in m for m in msgs(r, "major")) == major
+
+
 def test_power_series_nose_maps_exactly():
     r = conv(doc(stage(nose(shape="power", p=0.5) + tube(children=trap()))))
     nc = r.design.parts[0]
@@ -635,15 +1044,31 @@ def test_sustainer_tail_without_booster_no_notch_note():
 def test_surface_choices_flag_ras_smooth_plateau():
     r = conv(doc(stage(nose() + tube(children=trap()))))
     d = next(d for d in r.decisions if d.id == "surface")
-    flagged = {c.key for c in d.choices if "same RAS drag as Smooth" in c.detail}
+    flagged = {c.key for c in d.choices if "drags like Smooth at low speed" in c.detail}
     assert flagged == {"Smooth (Zero Roughness)", "Polished", "Sheet Metal", "Smooth Paint", "Camouflage Paint"}
-    assert "0.0004 in" in d.why
-    assert "M0.8" in d.why and all("not at M0.8+" in c.detail for c in d.choices if c.key in flagged)
+    assert len(d.why) < 200  # user 11-30: short page text; the reasoning is in steps/settings.py
 
 
 def _site_doc(cond):
     sim = f"<simulations><simulation><conditions>{cond}</conditions></simulation></simulations>"
     return doc(stage(nose() + tube(children=trap())), sim=sim)
+
+
+@pytest.mark.parametrize("cond, needle", [
+    ("<launchaltitude>4000</launchaltitude><launchrodlength>10</launchrodlength><windaverage>30</windaverage>", None),
+    ("<launchaltitude>1e9</launchaltitude>", r"launchaltitude 1e\+09 m is not a plausible"),
+    ("<launchrodlength>-1</launchrodlength>", "launchrodlength -1 m"),
+    ("<launchrodangle>1e9</launchrodangle>", r"launchrodangle 1e\+09 deg"),
+    ("<windaverage>1e9</windaverage>", r"windaverage 1e\+09 m/s"),
+])
+def test_absurd_launch_conditions_are_conversion_errors(cond, needle):
+    """fuzz: a 1e9 m site altitude was written to RAS with a -11.7 million deg F temperature."""
+    from or2ras.convert import ConversionError
+    if needle is None:
+        conv(_site_doc(cond))
+        return
+    with pytest.raises(ConversionError, match=needle):
+        conv(_site_doc(cond))
 
 
 def test_site_isa_keeps_ras_standard_atmosphere():
@@ -652,7 +1077,7 @@ def test_site_isa_keeps_ras_standard_atmosphere():
                        '<atmosphere model="isa"/>')).design.site
     assert s["Altitude"] == pytest.approx(3280.84, abs=0.01) and s["RodLength"] == pytest.approx(8.0)
     assert s["RodAngle"] == pytest.approx(5.0) and s["WindSpeed"] == pytest.approx(10.0, abs=1e-3)
-    assert s["Temperature"] == pytest.approx(59.0) and s["Pressure"] == 0.0  # RAS standard day
+    assert s["Temperature"] == pytest.approx(47.3, abs=0.01) and s["Pressure"] == 0.0  # ISA at 1000 m (8.5 C)
 
 
 def test_site_extended_isa_reads_base_values():
@@ -669,6 +1094,42 @@ def test_site_missing_values_fall_back_to_standard(cond):
     assert s["Temperature"] == pytest.approx(59.0) and s["Pressure"] == 0.0 and s["Altitude"] == 0.0
 
 
+def test_site_multilevel_wind_writes_ground_level_and_warns():
+    # OpenRocket 23.09 MultiLevel: <windaverage> is the unused Average model's value, the profile is what flew
+    r = conv(_site_doc('<windaverage>8.0</windaverage><windturbulence>0.1</windturbulence>'
+                       '<wind model="multilevel" altituderef="agl"><windlevel altitude="1524" speed="11.0" direction="0"/>'
+                       '<windlevel altitude="0" speed="4.4704" direction="0"/></wind><windmodeltype>MultiLevel</windmodeltype>'))
+    assert r.design.site["WindSpeed"] == pytest.approx(10.0, abs=1e-3)  # ground level, not the 8 m/s average
+    warn = " ".join(msgs(r, "warn"))
+    assert "2-level wind profile" in warn and "turbulence" in warn
+
+
+def test_site_crosswind_writes_headwind_part_only():
+    # rod tilted east (90 deg), wind from the north (0 rad), not launched into the wind: all crosswind
+    r = conv(_site_doc('<launchrodangle>5</launchrodangle><launchroddirection>90</launchroddirection>'
+                       '<launchintowind>false</launchintowind><windaverage>4.4704</windaverage>'
+                       '<winddirection>0</winddirection>'))
+    assert r.design.site["WindSpeed"] == pytest.approx(0.0, abs=1e-6)
+    assert any("10.0 mph crosswind" in m for m in msgs(r, "warn"))
+    # launched into the wind (the default when the flag is missing): all headwind, nothing lost
+    r = conv(_site_doc('<launchrodangle>5</launchrodangle><windaverage>4.4704</windaverage>'))
+    assert r.design.site["WindSpeed"] == pytest.approx(10.0, abs=1e-3)
+    assert not any(i.component == "launch site" and i.level == "warn" for i in r.issues.issues)
+
+
+def test_engineer_picks_which_simulation_goes_to_ras():
+    sims = "".join(f"<simulation><name>{n}</name><conditions><launchrodangle>{a}</launchrodangle></conditions></simulation>"
+                   for n, a in (("calm", 2), ("gusty", 7)))
+    xml = doc(stage(nose() + tube(children=trap())), sim=f"<simulations>{sims}</simulations>")
+    r = conv(xml)
+    assert decided(r)["simulation"] == "1: calm" and r.design.site["RodAngle"] == pytest.approx(2.0)
+    r = conv(xml, {"simulation": "2: gusty"})
+    assert r.design.site["RodAngle"] == pytest.approx(7.0)
+    assert any("'gusty'" in m for m in msgs(r, "info"))
+    # one simulation: nothing to ask
+    assert "simulation" not in decided(conv(_site_doc("<launchrodangle>3</launchrodangle>")))
+
+
 def test_flipped_nose_tail_cone_becomes_boattail_to_a_point():
     tail = nose(L=0.1, shape="conical", extra="<isflipped>true</isflipped>").replace("<name>Nose</name>", "<name>TC</name>")
     r = conv(doc(stage(nose() + tube(children=trap()) + tail)))
@@ -677,6 +1138,25 @@ def test_flipped_nose_tail_cone_becomes_boattail_to_a_point():
     assert not any(i.component == "TC" and i.level == "warn" for i in r.issues.issues)  # a cone is exact (#27)
     assert any(i.component == "TC" and i.level == "info" and "to a point" in i.message for i in r.issues.issues)
     assert "<RearDiameter>0.01<" in r.xml and "<BoattailRearDiameter>0.01<" in r.xml  # #30: exactly 0 breaks RAS's CP
+
+
+def _radii(xml):
+    """(name, fore radius, aft radius) of every body part, after parsing only."""
+    rk = parse(ET.fromstring(xml), IssueLog(echo=False))
+    return [(c.name, round(c.fore_r, 4), round(c.aft_r, 4)) for st in rk.stages for c in st.body]
+
+
+def test_flipped_nose_auto_base_takes_the_tube_ahead():
+    """audit C8: a tail cone's base is its FORE end, so an 'auto' base matches the tube in front of it"""
+    tail = nose(L=0.1, R="auto", shape="conical", extra="<isflipped>true</isflipped>").replace(
+        "<name>Nose</name>", "<name>TC</name>")
+    assert _radii(doc(stage(nose() + tube(R=0.04) + tail)))[-1] == ("TC", 0.04, 0.0)
+
+
+def test_auto_radius_resolves_across_stages():
+    """audit C8: a booster starting with a bare 'auto' tube takes the sustainer's aft radius, as OpenRocket does"""
+    r = _radii(doc(stage(nose() + tube(R=0.03)), stage(tube(R="auto", name="B1"), name="Booster")))
+    assert r[-1] == ("B1", 0.03, 0.03)
 
 
 def _fins_over_tail(choices=None):
@@ -714,11 +1194,11 @@ def test_flipped_nose_first_is_rejected():
         conv(doc(stage(nose(extra="<isflipped>true</isflipped>") + tube(children=trap()))))
 
 
-def test_fin_tabs_are_ignored_with_a_note():
+def test_fin_tabs_are_ignored_silently():
     tab = trap(extra='<tabheight>0.01</tabheight><tablength>0.1</tablength><tabposition relativeto="center">0</tabposition>')
     a, b = conv(doc(stage(nose() + tube(children=tab)))), conv(doc(stage(nose() + tube(children=trap()))))
     assert a.xml == b.xml
-    assert [i.level for i in a.issues.issues if "fin tabs" in i.message] == ["info"]
+    assert a.issues.issues == b.issues.issues  # inside the body in both tools: no log line (user 11-30)
 
 
 @pytest.mark.parametrize("cr,s", [(0.2, 0.1), (0.05, 0.15), (0.3, 0.02)])  # normal, tall narrow, long stubby
@@ -749,8 +1229,8 @@ def test_blunt_fin_edge_drag_note(cs, t, level):
     k = C.fin_edge_k(cs.capitalize(), x, 0.1 / 0.2, 0.2)  # fixture fin: root 0.2 m, tip 0.1 m
     assert k < C.fin_edge_k(cs.capitalize(), x)  # #39: a 0.2 m root chord reads lower than a short one
     frontal = 3 * t * 0.03 / (3.141592653589793 * 0.0125 ** 2)
-    assert len(notes) == 1 and notes[0].level == level and f"CD {k * frontal:.3f}" in notes[0].message
-    assert ("well above" in notes[0].message) == (level == "warn")
+    assert len(notes) == 1 and notes[0].level == level and "frontal area" in notes[0].message
+    assert ("a lot more drag" in notes[0].message) == (frontal >= 0.25) == (level == "warn")
 
 
 @pytest.mark.parametrize("x,sq", [(0.5, 8.17), (1, 4.46), (2, 2.94), (4, 2.28), (8, 1.98)])
@@ -787,9 +1267,10 @@ def test_fin_edge_note_uses_local_radius_and_reference_area():
     from or2ras.convert import _Converter as C
     r = conv(doc(stage(nose(R=0.04) + tube(R=0.04, L=0.3) + transition(0.05, 0.04, 0.02, name="Neck")
                        + tube(R=0.02, L=0.3, name="Aft", children=trap(n=3, cr=0.02, ct=0.01, s=0.04, sw=0.005, t=0.003)))))
-    note = next(i.message for i in r.issues.issues if "edge fins" in i.message)
-    frontal = 3 * 0.003 * 0.04 / (math.pi * 0.04 ** 2)
-    assert f"CD {C.fin_edge_k('Square', 2.0) * frontal:.3f}" in note  # RAS gave k 3.232 vs fit 3.245
+    note = next(i for i in r.issues.issues if "edge fins" in i.message)
+    frontal = 3 * 0.003 * 0.04 / (math.pi * 0.04 ** 2)  # over Aref (the widest body), not the local section
+    assert frontal < 0.25 and note.level == "info"  # the number is not printed since user 11-30
+    assert C.fin_edge_k("Square", 2.0) == pytest.approx(3.232, rel=0.01)  # RAS gave k 3.232 vs fit 3.245
 
 
 def test_step_ramp_warns_about_lift_openrocket_leaves_out():
@@ -848,6 +1329,17 @@ def test_conical_and_flipped_nose_taper_notes():
     assert len(notes) == 1 and "flipped haack nose cone" in notes[0] and "aft" in notes[0]
 
 
+def test_flare_at_the_tail_sets_the_cp_note_calibre():
+    """audit M6: an ogive flare 0.05 -> 0.09 m written as one cone; the calibre, the CNa estimate and the warn
+    threshold use the widest diameter, the flare's rear (7.09 in), not the tube's 3.94 in"""
+    t = transition(0.2, 0.05, 0.09, name="Tr").replace("<shape>conical", "<shape>ogive")
+    r = conv(doc(stage(nose() + tube(children=trap()) + t)), {"taper-shape:Tr": "cone"}, nozzle_in=None)
+    note = next(i for i in r.issues.issues if "taper -> conical" in i.message)
+    shift, cal = map(float, re.search(r"about ([\d.]+) in \(([\d.]+) cal\) aft", note.message).groups())
+    assert shift == pytest.approx(0.40, abs=0.01) and cal == pytest.approx(shift / 7.087, abs=0.005)
+    assert note.level == "info"  # 0.40 in is under a tenth of 7.09 in (was a warn at 0.10 cal of 3.94 in)
+
+
 def _curved_tail(shape="ogive", p=1, R1=0.025, clip="true", children=""):
     t = transition(0.2, 0.05, R1, name="Tail").replace("<shape>conical", f"<shape>{shape}").replace(
         "</aftradius>", f"</aftradius><shapeclipped>{clip}</shapeclipped><shapeparameter>{p}</shapeparameter>")
@@ -880,7 +1372,7 @@ def test_curved_tail_cone_choice_is_one_boattail_with_fix_hint():
     r = conv(_curved_tail(), {"taper-shape:Tail": "cone"})
     assert [q.kind for q in r.design.parts[-2:]] == ["BodyTube", "BoatTail"]
     note = next(i for i in r.issues.issues if "taper -> conical" in i.message)
-    assert note.fix.startswith("--choice taper-shape:Tail=cones")
+    assert note.fix.startswith("re-run and pick 'cones")
 
 
 def test_curved_tail_with_fins_stays_one_cone():
@@ -927,17 +1419,18 @@ def test_transition_volume_helper():
 
 
 def test_analysis_settings_are_questions_and_finless_sustainer_keeps_stages():
-    """user 11-28: Modified Barrowman / Turbulence are asked (RAS example defaults recommended); a finless top
-    stage keeps its staging geometry (#29: RAS solves it) instead of being merged"""
+    """user 11-28: Modified Barrowman / Turbulence are asked (Turbulence on recommended; Modified Barrowman on
+    since user 11-30); a finless top stage keeps its staging geometry (#29: RAS solves it) instead of being merged"""
     xml = doc(stage(nose() + tube(L=0.6)), stage(tube(L=0.4, children=trap()), name="B"))
-    r = conv(xml)
+    r = conv(xml, {"modified-barrowman": "on"})
     d = decided(r)
-    assert d["modified-barrowman"] == "off" and d["turbulence"] == "on" and d["stages"] == "boosters"
-    assert "<ModifiedBarrowman>False<" in r.xml and "<Turbulence>True<" in r.xml
+    assert {x.id: x.recommended for x in r.decisions}["modified-barrowman"] == "on"
+    assert d["modified-barrowman"] == "on" and d["turbulence"] == "on" and d["stages"] == "boosters"
+    assert "<ModifiedBarrowman>True<" in r.xml and "<Turbulence>True<" in r.xml
     assert [p.kind for p in r.design.parts] == ["NoseCone", "BodyTube", "Booster"] and r.config == "stack"
     assert any("no fins" in m for m in msgs(r, "info"))
-    o = conv(xml, {"modified-barrowman": "on", "turbulence": "off", "stages": "merge"})
-    assert "<ModifiedBarrowman>True<" in o.xml and "<Turbulence>False<" in o.xml
+    o = conv(xml, {"modified-barrowman": "off", "turbulence": "off", "stages": "merge"})
+    assert "<ModifiedBarrowman>False<" in o.xml and "<Turbulence>False<" in o.xml
     assert "Booster" not in [p.kind for p in o.design.parts]
 
 
@@ -955,12 +1448,23 @@ def test_supersonic_fin_model_note(mach, fins, noted):
 
 @pytest.mark.parametrize("xml, needle", [
     (simple(children=""), None),  # control: converts
+    (doc(stage(nose() + tube(children=trap(sw=-0.05)))), None),  # control: a swept-forward fin still converts
     (doc(stage(nose() + tube(R=0))), "radius"),  # a zero-radius tube used to divide by zero
     (doc(stage(nose() + tube(L=1e308))), "plausible"),  # used to overflow in the nose maths
     (doc(stage(nose() + tube(children=lug(L=1e308)))), "plausible"),  # a child part: inf reached the CDX1 writer
     (doc(stage(nose(shape="bogus") + tube())), "unknown OpenRocket shape"),  # was a raw ValueError (plan C)
     (doc(stage(nose() + tube(children=trap(t=-0.002)))), "fin thickness"),  # was written negative to RAS (plan C)
     (doc(stage(nose() + tube(children=trap(ct=-0.05)))), "fin tipchord"),
+    # fuzz: huge, infinite or nan fin sizes were written to RAS or silently became 0
+    (doc(stage(nose() + tube(children=trap(ct=1e9)))), "fin tipchord 1000000000.0 m is not a plausible"),
+    (doc(stage(nose() + tube(children=trap(t="inf")))), "fin thickness inf m is not a plausible"),
+    (doc(stage(nose() + tube(children=trap(t="nan")))), "fin thickness nan m is not a plausible"),
+    # the same for every other part's sizes (a 1e9 m lug, parachute or inner tube was written to RAS)
+    (doc(stage(nose() + tube(children=lug(R=1e9)))), "Lug: radius 1000000000.0 m is not a plausible"),
+    (doc(stage(nose() + tube(children="<parachute><name>P</name><diameter>1e9</diameter></parachute>"))),
+     "P: diameter 1000000000.0 m is not a plausible"),
+    (doc(stage(nose() + tube(children="<innertube><name>MMT</name><outerradius>inf</outerradius></innertube>"))),
+     "MMT: outerradius inf m is not a plausible"),
     (doc(stage(nose() + tube() + transition(R1=-0.01))), "aft radius is -0.01"),  # was written to RAS (plan C)
 ])
 def test_impossible_sizes_are_conversion_errors(xml, needle):
@@ -972,9 +1476,28 @@ def test_impossible_sizes_are_conversion_errors(xml, needle):
         conv(xml)
 
 
-def test_tube_after_pointed_tail_does_not_divide_by_zero():
+@pytest.mark.parametrize("n", [0.5, 1e-9, -0.5])
+def test_fractional_counts_read_as_one(n):
+    """fuzz: int(n or 1) turned a fin count between 0 and 1 into 0 fins and divided by it; now it reads as 1 like 0."""
+    r = conv(doc(stage(nose() + tube(children=trap(n=n) + lug(n=n)))))
+    assert [p.fin.count for p in r.design.parts if p.fin] == [3]  # 1 fin -> the recommended 3, as for a count of 0
+
+
+def test_huge_counts_are_read_errors():
+    """fuzz: 1e9 fins hung the converter and the preview, which loop once per fin; up to 1000 still converts."""
+    from or2ras.ork import OrkError
+    conv(doc(stage(nose() + tube(children=trap(n=1000)))))
+    with pytest.raises(OrkError, match=r"Fins: fincount 1e\+09 is not a plausible count"):
+        conv(doc(stage(nose() + tube(children=trap(n=1e9)))))
+    with pytest.raises(OrkError, match="instancecount 5000 is not a plausible"):
+        conv(doc(stage(nose() + tube(children=trap(extra="<instancecount>5000</instancecount>")))))
+
+
+@pytest.mark.parametrize("after", [tube(L=0.2, R=0.02), transition(R0=0.02, R1=0.01, name="T2")])
+def test_part_after_pointed_tail_does_not_divide_by_zero(after):
+    # a taper behind the point divided by its 0 in front diameter (audit M4)
     from or2ras.convert import ConversionError
-    xml = doc(stage(nose() + tube() + transition(R0=0.05, R1=0.0) + tube(L=0.2, R=0.02)))
+    xml = doc(stage(nose() + tube() + transition(R0=0.05, R1=0.0) + after))
     with pytest.raises(ConversionError, match="ends in a point"):  # used to be a ZeroDivisionError
         conv(xml)
 
@@ -1021,7 +1544,7 @@ def test_stubby_tangent_ogive_cp_note(L, level):
 @pytest.mark.skipif(not ras_available(), reason="RASAero host not available")
 def test_ras_stubby_ogive_cp_live():
     """#4 live: RAS 'Tangent Ogive' CP = 0.466 L at L/D 1 (the shape is exact; the CP gap is a RAS model fact)"""
-    from or2ras.oracles import RasHost
+    from verify.oracles import RasHost
     L, R = 0.1, 0.05
     keep = conv(doc(stage(nose(L=L, R=R) + tube(L=0.6, R=R))))
     with RasHost() as h:
@@ -1038,6 +1561,8 @@ def test_narrower_booster_gets_a_shoulder_and_no_extra_length():
     assert b.kind == "Booster" and b.diameter == pytest.approx(0.08 / IN)
     assert b.shoulder_length == pytest.approx(1.0) and b.length == pytest.approx(0.5 / IN)
     assert b.location == pytest.approx(0.9 / IN)
+    # audit H1: the summary reports the shoulder as written (it said 0.00 in)
+    assert any("shoulder 1.00 in (adds no length, #42)" in m for m in msgs(r, "info"))
     assert [m for m in msgs(r, "major")] == [m for m in msgs(r, "major") if "narrower than the stage ahead" in m] != []
     lead = transition(L=0.05, R0=0.05, R1=0.04, name="Neck") + tube(L=0.45, R=0.04, name="BT", children=trap())
     r = conv(doc(stage(sus, "Sus"), stage(lead, "Boost")), {"stages": "boosters"})
@@ -1056,20 +1581,100 @@ def test_fincan_offered_before_a_tail():
     assert fc.kind == "FinCan" and bt.kind == "BoatTail"
     assert bt.diameter == pytest.approx(0.11 / IN) and bt.rear_diameter == pytest.approx(0.08 / IN)
     assert bt.location == pytest.approx(1.4 / IN)  # the can adds no length
+    # 11-30: unfinned tubes may follow the can (RAS starts them at the can's OD, #44)
     mid = doc(stage(nose() + tube(L=0.8, name="A") + tube(L=0.3, R=0.055, name="Can", children=trap())
                     + tube(L=0.2, R=0.055, name="After")))
-    assert "step:Can" not in decided(conv(mid)) or decided(conv(mid))["step:Can"] != "fincan"
+    assert decided(conv(mid))["step:Can"] == "fincan"
+    # 12-03: so may finned ones (was refused: "the can holds the last fin set" was never a RAS rule;
+    # midcan / twocan probes ran headless and in the RAS GUI, v14)
+    finned = doc(stage(nose() + tube(L=0.8, name="A") + tube(L=0.3, R=0.055, name="Can", children=trap())
+                       + tube(L=0.4, R=0.055, name="After", children=trap(name="Aft fins"))))
+    r = conv(finned)
+    assert decided(r)["step:Can"] == "fincan" and [p.kind for p in r.design.parts][-2:] == ["FinCan", "BodyTube"]
+    assert r.design.parts[-1].fin is not None and not gui_violations(r.design)
 
 
-def test_report_tables_survive_pipes_and_newlines_in_names():
-    """OpenRocket names are free text: a '|' or newline must not split a report table row"""
-    from or2ras.report import cell, render
-    assert cell("a|b\n c") == "a" + chr(92) + "|b c"
-    r = conv(doc(stage(nose() + tube(L=0.8, name="Body | main", children=trap(name="Fins|aft\nrear")))))
-    for table in render(r, "x.ork", "x.CDX1").split("\n\n"):
-        rows = [ln for ln in table.splitlines() if ln.startswith("|")]
-        counts = {ln.count("|") - ln.count(chr(92) + "|") for ln in rows}
-        assert len(counts) <= 1, rows
+def test_fincan_on_canards_and_on_main_fins():
+    """user 12-03: cans anywhere on the body. A canard can and a main-fin can on one rocket are two FinCans
+    (twocan_probe: RAS runs it; CP within 0.11 in of the all-ramp twin, M0.3-2.0)."""
+    xml = doc(stage(nose() + tube(L=0.3, name="A") + tube(L=0.15, R=0.055, name="Can1", children=trap(
+        name="Canards", cr=0.1, ct=0.05, s=0.05)) + tube(L=0.6, name="Mid") + tube(L=0.3, R=0.055, name="Can2",
+                                                                                   children=trap(name="Main"))))
+    r = conv(xml)
+    d = decided(r)
+    assert d["step:Can1"] == d["step:Can2"] == "fincan"
+    assert [p.kind for p in r.design.parts].count("FinCan") == 2 and not gui_violations(r.design)
+
+
+def test_step_ramp_under_fins_at_the_front_is_cut_from_the_tube_ahead():
+    """12-03 case G: fins starting right at a step leave no room for the ramp on their tube; it sat under the fins
+    (G5). It is now cut from the end of the plain tube in front; the total length is kept."""
+    from or2ras.gui_rules import gui_edit_traps
+    xml = doc(stage(nose() + tube(L=0.5, name="A") + tube(L=0.15, R=0.055, name="Can", children=trap(
+        name="Canards", cr=0.1, ct=0.05, s=0.05, method="top", off=0.0)) + tube(L=0.6, name="Aft",
+                                                                                children=trap(name="Main"))))
+    for pick in ("ramp", "ramp30"):
+        r = conv(xml, {"step:Can": pick})
+        kinds = [p.kind for p in r.design.parts]
+        assert kinds[:5] == ["NoseCone", "BodyTube", "Transition", "BodyTube", "Transition"], kinds
+        a, ramp, can = r.design.parts[1:4]
+        assert can.fin is not None and can.length == pytest.approx(0.15 / IN)  # the can is not shortened
+        assert a.length + ramp.length == pytest.approx(0.5 / IN)
+        assert not gui_violations(r.design) and not gui_edit_traps(r.design)
+        assert any("cut from the end of 'A'" in m for m in msgs(r, "warn"))
+
+
+def _coupler(R, L=0.3, off=0.02, name="fin can"):
+    return (f"<tubecoupler><name>{name}</name><axialoffset method=\"bottom\">{-off}</axialoffset>"
+            f"<length>{L}</length><outerradius>{R}</outerradius><thickness>0.002</thickness></tubecoupler>")
+
+
+def test_coupler_sticking_out_is_offered_as_a_fin_can():
+    """AIRMAIL (user 11-30): a fin can modelled as a tube coupler wider than its tube, ending short of the tail.
+    OpenRocket gives it no aero; or2ras asks whether it is outside and then offers the FinCan."""
+    xml = doc(stage(nose() + tube(L=1.0, name="Body", children=trap(off=-0.05) + _coupler(0.052))
+                    + transition(L=0.08, R0=0.05, R1=0.03, name="Tail")))
+    r = conv(xml)
+    d = decided(r)
+    assert d["sleeve:fin can"] == "outside" and d["step:Body"] == "fincan" and d["step:Body#2"] == "ramp"
+    kinds = [p.kind for p in r.design.parts]
+    assert kinds == ["NoseCone", "BodyTube", "FinCan", "Transition", "BodyTube", "BoatTail"]
+    can = r.design.parts[2]
+    assert can.diameter == pytest.approx(0.104 / IN) and can.length == pytest.approx(0.3 / IN)
+    # The engineer can keep OpenRocket's view instead: no question for the step, and a warning
+    r = conv(xml, {"sleeve:fin can": "inside"})
+    assert "step:Body" not in decided(r) and [p.kind for p in r.design.parts][2] == "BoatTail"
+    assert any("sticks out" in m for m in msgs(r, "warn"))
+    # A coupler that fits inside ('auto' or smaller) is not asked about
+    assert "sleeve:fin can" not in decided(conv(doc(stage(nose() + tube(children=_coupler(0.048))))))
+
+
+@pytest.mark.parametrize("cut", ["sleeve", "tube"])
+def test_can_starting_behind_the_fins_leading_edge_is_offered(cut):
+    """user 12-03 (SolPostSET1: the sleeve starts 2 in behind the fins' leading edge, 87 % of the root): a can that
+    mostly covers the root is widened forward so the fins sit on it and the FinCan is offered; under half is not."""
+    from or2ras.gui_rules import gui_edit_traps
+
+    def rocket(L):  # fins 0.75-0.95 m down; the wider part runs from 0.95 - L to 0.98 (sleeve) or 1.0 (tube)
+        if cut == "sleeve":
+            return doc(stage(nose() + tube(L=1.0, name="Body", children=trap(off=-0.05) + _coupler(0.052, L=L + 0.03))
+                             + transition(L=0.08, R0=0.05, R1=0.03, name="Tail")))
+        return doc(stage(nose() + tube(L=0.95 - L, name="Body", children=trap(method="top", off=0.75))
+                         + tube(L=L + 0.05, R=0.052, name="Can") + transition(L=0.08, R0=0.052, R1=0.03, name="Tail")))
+
+    r = conv(rocket(0.12))  # 60 % of the root on the wider part
+    d = decided(r)
+    assert d["can-overlap:Fins"] == "extend" and d[f"step:{'Body' if cut == 'sleeve' else 'Can'}"] == "fincan"
+    can = next(p for p in r.design.parts if p.kind == "FinCan")
+    aft = 0.03 if cut == "sleeve" else 0.05  # the wider part's length past the fins
+    assert can.fin is not None and can.length == pytest.approx((0.2 + aft) / IN)  # from the leading edge
+    assert not gui_violations(r.design) and not gui_edit_traps(r.design)
+    assert any("widened 3.15 in forward" in m for m in msgs(r, "warn"))
+    # As drawn: the fins stay on the narrow tube and RAS's Edit dialog trap is reported, as before
+    r = conv(rocket(0.12), {"can-overlap:Fins": "asdrawn"})
+    assert not any(p.kind == "FinCan" for p in r.design.parts) and gui_edit_traps(r.design)
+    # 25 % of the root: the fins belong to the tube in front, no question
+    assert "can-overlap:Fins" not in decided(conv(rocket(0.05)))
 
 
 def test_names_are_folded_to_one_line():
@@ -1133,6 +1738,17 @@ def test_lug_and_rail_on_one_tube_get_separate_parts():
     assert tubes[1].fin is not None and not gui_violations(r.design)
 
 
+@pytest.mark.parametrize("nozzle_in", [None, 1.0])
+def test_booster_nozzles_flagged_even_with_nozzle_in(nozzle_in):
+    """Each stage's nozzle is its own question; every one left unknown is flagged (audit H9)"""
+    sus = stage(nose() + tube(children=trap()), "Sust")
+    r = conv(doc(sus, stage(tube(L=0.6, children=trap(name="BF", cr=0.06, ct=0.03)), "B")),
+             {"stages": "boosters"}, nozzle_in=nozzle_in)
+    assert r.design.booster1_nozzle == 0 and r.design.sustainer_nozzle == (nozzle_in or 0)
+    warns = [m for m in msgs(r, "warn") if "nozzle exit diameter unknown" in m]
+    assert len(warns) == 1 and "booster 1" in warns[0] and ("sustainer" in warns[0]) == (nozzle_in is None)
+
+
 def test_booster_lug_and_rail():
     """guide §3.8 on a booster: the lug stays on the Booster, the rail goes on a G14 tube behind it, else dropped"""
     sus = stage(nose() + tube(children=trap()), "Sust")
@@ -1156,7 +1772,7 @@ def _mismatch(choice=None, R0=0.06):
 def test_transition_fore_mismatch_start_keeps_ras_default():
     r = _mismatch("start")
     w = [i for i in r.issues.issues if "transition starts at" in i.message]
-    assert len(w) == 1 and w[0].impact == "drag+stability" and "tail-start:T=step" in w[0].fix
+    assert len(w) == 1 and w[0].impact == "drag+stability" and "'step' at tail-start:T" in w[0].fix
     t = [p for p in r.design.parts if p.kind == "Transition"]
     assert len(t) == 1 and t[0].diameter == pytest.approx(0.1 / IN) and t[0].length == pytest.approx(0.1 / IN)
 
@@ -1181,6 +1797,35 @@ def test_transition_fore_small_mismatch_still_recommends_step_and_tiny_is_silent
     assert not [m for m in msgs(r, "warn") if "starts at" in m]
 
 
+def test_finned_tail_behind_narrower_tube_always_steps():
+    # audit C10: "start" would make the tail widen (a Transition), and RAS drops fins off a Transition
+    fins = "<subcomponents>" + trap(cr=0.04, ct=0.02, s=0.02) + "</subcomponents>"
+    x = doc(stage(nose() + tube(L=0.5, R=0.03, name="A") + transition(R0=0.05, R1=0.04, name="T", extra=fins)))
+    for r in (conv(x, {"tail-start:T": "start"}), conv(x)):
+        assert "tail-start:T" not in decided(r)  # nothing to ask: only "step" keeps the fins
+        tail = r.design.parts[-1]
+        assert tail.kind == "BoatTail" and tail.fin and not msgs(r, "major")
+        assert any("finned tail behind a narrower part" in m for m in msgs(r, "info"))
+
+
+def test_step_ramps_stop_at_the_fin_leading_edge():
+    # audit H13: a ramp cut from the front of a finned part must not run under the fins (Location > Length, G5)
+    def fins(cr):
+        return "<subcomponents>" + trap(cr=cr, ct=0.02, s=0.02) + "</subcomponents>"
+    tail = transition(R0=0.05, R1=0.04, name="T", extra=fins(0.08))  # fin LE 0.02 m behind the tail's front
+    r = conv(doc(stage(nose() + tube(L=0.5, R=0.03, name="A") + tail)))
+    ramp, bt = r.design.parts[-2:]
+    # fins then start on the BoatTail's front end, nudged 0.0001 in aft (fin-front-edge, GUI check 12-03 btedge)
+    assert ramp.length == pytest.approx(0.02 / IN) and bt.fin.location == pytest.approx(bt.length - 1e-4)
+    assert not gui_violations(r.design)
+    can = tube(L=0.3, R=0.055, name="Can", children=trap(cr=0.29, ct=0.1, s=0.05))  # fin LE 0.01 m behind
+    r = conv(doc(stage(nose() + tube(L=0.8, name="A") + can)), {"step:Can": "ramp"})
+    ramp, rest = r.design.parts[-2:]
+    # fins at the tube's very front are nudged 0.0001 in aft (RAS greys Save otherwise, GUI check 12-03)
+    assert ramp.length == pytest.approx(0.01 / IN) and rest.fin.location == pytest.approx(rest.length - 1e-4)
+    assert not gui_violations(r.design)
+
+
 def test_tail_after_fincan_steps_down_from_can_od():
     kids = trap(name="F")
     r = conv(doc(stage(nose() + tube(L=0.8, name="A") + tube(L=0.3, R=0.055, name="Can", children=kids)
@@ -1196,7 +1841,7 @@ def test_flat_transition_becomes_body_tube():
     r = conv(doc(stage(nose() + tube(L=0.5, R=0.05, name="A") + transition(L=0.1, R0=0.05, R1=0.05, name="T")
                        + tube(L=0.3, R=0.05, name="B"))))
     assert not [p for p in r.design.parts if p.kind == "Transition"]
-    assert [m for m in msgs(r, "info") if "BodyTube" in m]
+    assert not [m for m in msgs(r) if "BodyTube" in m]  # exact, so no log line (user 11-30: only needed info)
 
 
 def test_zero_span_fin_set_is_dropped_as_major():
@@ -1217,10 +1862,11 @@ def test_booster_second_fin_set_on_trailing_tube():
     assert [b.kind, t.kind] == ["Booster", "BodyTube"] and b.fin is not None and t.fin is not None
     assert b.length == pytest.approx(0.4 / IN) and t.length == pytest.approx(0.2 / IN)
     assert b.fin.location == pytest.approx(0.2 / IN) and b.fin.chord == pytest.approx(0.1 / IN)
-    assert t.fin.location == pytest.approx(0.2 / IN) and t.fin.chord == pytest.approx(0.2 / IN)
+    # the set fills its tube and starts at its front: the LE is nudged 0.0001 in aft, the TE stays (12-03)
+    assert t.fin.location == pytest.approx(0.2 / IN - 1e-4) and t.fin.chord == pytest.approx(0.2 / IN - 1e-4)
     assert t.diameter == b.diameter and t.location == pytest.approx(b.location + b.length)
     assert not any("dropped: a RAS booster" in m for m in msgs(r))
-    assert any("G14" in m for m in msgs(r, "warn"))
+    assert any("same stage, drops with it" in m for m in msgs(r, "warn"))
     from or2ras.gui_rules import gui_edit_traps, gui_violations
     assert gui_violations(r.design) == [] and gui_edit_traps(r.design) == []
     back = read_string(r.xml).parts
@@ -1236,7 +1882,7 @@ def test_booster_overlapping_fin_sets_still_drop():
     r = conv(doc(stage(nose() + tube(children=trap()), "Sust"), stage(tube(L=0.6, children=fins), "B")),
              {"stages": "boosters"})
     assert "booster-fins:B" not in decided(r) and r.design.parts[-1].kind == "Booster"
-    assert any("kept 'Aft'" in m and "G14" in m for m in msgs(r, "major"))
+    assert any("kept 'Aft'" in m and "one behind the other" in m for m in msgs(r, "major"))
     # fuzz 11-29: a forward set reaching ahead of the booster's front would sit off the Booster (G5): drop instead
     fins = trap(name="Fwd", cr=0.1, off=-0.55) + trap(name="Aft", cr=0.2)
     r = conv(doc(stage(nose() + tube(children=trap()), "Sust"), stage(tube(L=0.6, children=fins), "B")),
@@ -1269,7 +1915,7 @@ def test_booster_fin_tube_then_boattail_and_inner_booster():
 def test_booster_fin_tube_equals_single_body_in_ras():
     """engine 11-29: Booster + finned BodyTube (G14) in the stack config = the merged single body exactly
     (M0.3 CD 1.9207, CNa 29.911, CP 55.044 both); dropping the 2nd fin set lost 29 % of CNa"""
-    from or2ras.oracles import RasHost, ras_available
+    from verify.oracles import RasHost, ras_available
     if not ras_available():
         pytest.skip("RASAero host not available")
     fins = trap(name="Fwd", cr=0.1, off=-0.3) + trap(name="Aft", cr=0.2)
@@ -1280,3 +1926,122 @@ def test_booster_fin_tube_equals_single_body_in_ras():
     for x, y in zip(a, b):
         for key in ("cd", "cn_alpha_0_4_per_rad", "cp_in"):
             assert x[key] == pytest.approx(y[key], rel=1e-5)
+
+
+@pytest.mark.parametrize("kids, dropped", [(lug(R=0.0), "launch lug"), (lug(L=0.0), "launch lug"),
+                                           (rail(H=0.0), "rail guide"), (rail(D=0.0), "rail guide")])
+@pytest.mark.parametrize("on_booster", [False, True])
+def test_zero_size_guides_dropped(kids, dropped, on_booster):
+    """guide §3.8 / Manual pp. 17-19: RAS needs a guide's diameter and length / height > 0"""
+    if on_booster:
+        xml = doc(stage(nose() + tube(children=trap()), "Sust"), stage(tube(L=0.6, children=trap() + kids), "B"))
+    else:
+        xml = doc(stage(nose() + tube(L=0.6, children=trap() + kids)))
+    r = conv(xml, {"stages": "boosters"})
+    assert any(f"dropped: {dropped}" in m and "zero size" in m for m in msgs(r, "warn"))
+    assert not any(p.lug_diameter or p.lug_length or p.rail_diameter or p.rail_height for p in r.design.parts)
+
+
+@pytest.mark.parametrize("n, warned", [(1, True), (2, False), (3, True)])
+def test_booster_guide_pair_count(n, warned):
+    """Manual pp. 17-19: one RAS guide entry is a pair; a booster holds one entry"""
+    xml = doc(stage(nose() + tube(children=trap()), "Sust"), stage(tube(L=0.6, children=trap() + rail(n=n)), "B"))
+    r = conv(xml, {"stages": "boosters"})
+    assert r.design.parts[-1].rail_diameter > 0
+    assert any(f"{n} rail guide(s) on booster 'B'" in m for m in msgs(r, "warn")) == warned
+
+
+def test_site_pressure_is_reduced_to_sea_level():
+    # audit C6, manual p.62: RAS takes the sea-level (altimeter) pressure plus the elevation; OpenRocket's
+    # extended-ISA base pressure is at the pad. Standard pressure at 1500 m must come back as 29.92 inHg
+    s = conv(_site_doc('<launchaltitude>1500</launchaltitude><atmosphere model="extendedisa">'
+                       '<basetemperature>278.4</basetemperature><basepressure>84555.9</basepressure>'
+                       '</atmosphere>')).design.site
+    assert s["Pressure"] == pytest.approx(29.921, abs=0.01)
+    assert s["Temperature"] == pytest.approx((278.4 - 273.15) * 1.8 + 32)
+
+
+def test_fincan_under_tube_folds_into_tube_ahead_and_passes_gui_rules():
+    # audit C2: a can on a tube no longer than can + shoulder gave "negative exposed tube" (guide §6.7);
+    # folding the under-tube into tube A is aero-neutral (probed 11-29) and clears it
+    r = conv(doc(stage(nose() + tube(L=0.8, name="A") + tube(L=0.3, R=0.055, name="Can", children=trap()))))
+    kinds = [p.kind for p in r.design.parts]
+    assert kinds == ["NoseCone", "BodyTube", "FinCan"] and not gui_violations(r.design)
+    assert sum(p.length for p in r.design.parts if p.kind != "FinCan") == pytest.approx((0.3 + 1.1) / IN)
+
+
+def test_fincan_under_tube_stays_split_when_both_tubes_have_guides():
+    # one launch-guide entry per part (guide §3.8): a rail on A and a lug on the can tube keep two tubes
+    r = conv(doc(stage(nose() + tube(L=0.8, name="A", children=rail())
+                       + tube(L=0.3, R=0.055, name="Can", children=trap() + lug(off=0.05) + rail(off=0.1, name="R2")))))
+    kinds = [p.kind for p in r.design.parts]
+    assert kinds == ["NoseCone", "BodyTube", "BodyTube", "FinCan"]
+    assert r.design.parts[1].rail_diameter and r.design.parts[2].rail_diameter and r.design.parts[3].lug_diameter
+
+
+def test_fincan_lug_moves_onto_merged_tube():
+    r = conv(doc(stage(nose() + tube(L=0.8, name="A")
+                       + tube(L=0.3, R=0.055, name="Can", children=trap() + lug(off=0.05) + rail(off=0.1, name="R2")))))
+    a, fc = r.design.parts[1], r.design.parts[2]
+    assert fc.kind == "FinCan" and a.rail_diameter and fc.lug_diameter and a.length == pytest.approx(1.1 / IN)
+
+
+@pytest.mark.parametrize("shape,p", [("power", 1.0), ("power", 0.75), ("haack", 0.0)])
+def test_clipped_near_tube_transition_meets_both_radii(shape, p):
+    """Audit M10: the clip search had a fixed 1000 L bound, so a transition within 0.1 % of a tube
+    (power n = 1 needs rs L / (rb - rs) = 50000 L here) started up to 0.05 mm below its fore radius."""
+    from or2ras.nose import transition_radii
+
+    L, r_fore, r_aft = 0.1, 0.049999, 0.05
+    fore, aft = transition_radii(shape, p, L, r_fore, r_aft, True, [0.0, L])
+    assert fore == pytest.approx(r_fore, abs=1e-7)
+    assert aft == pytest.approx(r_aft, abs=1e-9)
+
+
+def test_motor_tube_out_of_the_base_is_reported():
+    """A motor tube sticking out behind the base (OpenRocket examples: 5 mm) is in neither file: a warning, no
+    question, and the RAS parts are unchanged (11-30 geometry survey)."""
+    flush = conv(doc(stage(nose() + tube(L=0.8, children=trap() + _coupler(0.02, off=0.0, name="Motor tube")))))
+    out = conv(doc(stage(nose() + tube(L=0.8, children=trap() + _coupler(0.02, off=-0.005, name="Motor tube")))))
+    hits = [m for m in msgs(out, "warn") if "behind the base" in m]
+    assert len(hits) == 1 and "0.197 in" in hits[0]
+    assert not any("behind the base" in m for m in msgs(flush))
+    assert [p.kind for p in out.design.parts] == [p.kind for p in flush.design.parts]
+    assert decided(out) == decided(flush)
+
+
+def test_empty_lower_stage_is_never_offered_as_a_booster():
+    # OpenRocket's own export refuses an empty stage (RASAeroExport.error10); the "boosters" answer used to
+    # be offered anyway and then fail with "booster stage 'B' has no body" (12-01)
+    r = conv(doc(stage(nose() + tube(children=trap()), "Sus"), stage("", "B")))
+    d = next(d for d in r.decisions if d.id == "stages")
+    assert [c.key for c in d.choices] == ["merge"] and "'B' has no body parts" in d.why
+
+
+def test_flipped_nose_says_it_is_flipped():
+    # OpenRocket's export warns "Nose cone may not be flipped" (RASAeroExport.warning1)
+    flipped = nose().replace("<length>", "<isflipped>true</isflipped><length>")
+    with pytest.raises(ConversionError, match="is flipped"):
+        conv(doc(stage(flipped + tube(children=trap()))))
+
+
+def test_narrow_tube_in_front_of_a_wider_booster_tube_is_warned():
+    """C on booster fin cans (12-01): a booster stage of a 0.1 m tube then a 0.12 m finned can is one RAS Booster
+    at the can's diameter; the narrow tube was widened with no message"""
+    sus = stage(nose() + tube(L=0.8, name="SusBody", children=trap(name="SusFins")), "Sus")
+    b = stage(tube(L=0.5, R=0.05, name="BTube") + tube(L=0.3, R=0.06, name="BCan", children=trap(name="BFins")), "B")
+    r = conv(doc(sus, b))
+    assert [m for m in msgs(r, "warn") if "written at the Booster's 4.724 in" in m]
+    # An even booster says nothing
+    even = stage(tube(L=0.8, R=0.05, name="BTube", children=trap(name="BFins")), "B")
+    assert not [m for m in msgs(conv(doc(sus, even)), "warn") if "one diameter" in m]
+
+
+def test_coupler_sticking_out_of_a_booster_tube_is_warned():
+    """C on booster fin cans (12-01): an outside coupler sleeve on a booster tube was dropped with no message
+    (the sustainer asks `sleeve:`); a Booster has one diameter, so it stays inside and is reported"""
+    sus = stage(nose() + tube(L=0.8, name="SusBody", children=trap(name="SusFins")), "Sus")
+    b = stage(tube(L=0.8, R=0.05, name="BTube", children=trap(name="BFins") + _coupler(0.06, name="BCan")), "B")
+    r = conv(doc(sus, b))
+    assert [m for m in msgs(r, "warn") if "sticks out of booster tube 'BTube'" in m]
+    assert not [k for k in decided(r) if k.startswith("sleeve:")]

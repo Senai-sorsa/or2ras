@@ -1,0 +1,39 @@
+5b Booster + FinCan sleeve (placed) [stack]          ERROR RASAero: Attempted to divide by zero.
+5b Booster + FinCan sleeve (placed) [sustainer]      M0.3: CD=0.29743 CNa=7.3702 CP=33.172  M2.0: CD=0.34413 CNa=9.0411 CP=33.179
+5b Booster + FinCan sleeve (placed) [twin]           ERROR RASAero: Attempted to divide by zero.
+8b BoatTail nested in Booster (placed) [stack]       M0.3: CD=0.42713 CNa=11.8654 CP=45.508  M2.0: CD=0.44362 CNa=14.1383 CP=44.537
+8b BoatTail nested in Booster (placed) [sustainer]   M0.3: CD=0.25773 CNa=6.4952 CP=31.252  M2.0: CD=0.28981 CNa=8.7460 CP=32.574
+8b BoatTail nested in Booster (placed) [twin]        M0.3: CD=0.42144 CNa=12.7404 CP=45.640  M2.0: CD=0.43969 CNa=14.4317 CP=44.615
+1 Booster + plain BodyTube after it [stack]          M0.3: CD=0.44358 CNa=12.7404 CP=45.640  M2.0: CD=0.45463 CNa=14.6026 CP=44.615
+1 Booster + plain BodyTube after it [sustainer]      M0.3: CD=0.29743 CNa=7.3702 CP=33.172  M2.0: CD=0.34413 CNa=9.0411 CP=33.179
+1 Booster + plain BodyTube after it [twin]           M0.3: CD=0.44358 CNa=12.7404 CP=45.640  M2.0: CD=0.45463 CNa=14.6026 CP=44.615
+2 Booster + finned BodyTube (2 fin sets/stage) [stack] M0.3: CD=0.49538 CNa=15.6601 CP=50.764  M2.0: CD=0.49517 CNa=17.4889 CP=49.779
+2 Booster + finned BodyTube (2 fin sets/stage) [sustainer] M0.3: CD=0.29743 CNa=7.3702 CP=33.172  M2.0: CD=0.34413 CNa=9.0411 CP=33.179
+2 Booster + finned BodyTube (2 fin sets/stage) [twin] M0.3: CD=0.49538 CNa=15.6601 CP=50.764  M2.0: CD=0.49517 CNa=17.4889 CP=49.779
+3 Booster, BodyTube, Booster [stack]                 M0.3: CD=0.57316 CNa=18.1105 CP=59.609  M2.0: CD=0.54815 CNa=20.0088 CP=57.994
+3 Booster, BodyTube, Booster [sustainer]             M0.3: CD=0.29743 CNa=7.3702 CP=33.172  M2.0: CD=0.34413 CNa=9.0411 CP=33.179
+3 Booster, BodyTube, Booster [twin]                  M0.3: CD=0.57316 CNa=18.1105 CP=59.609  M2.0: CD=0.54815 CNa=20.0088 CP=57.994
+4 Booster, Transition 4->5, Booster 5 [stack]        M0.3: CD=0.40813 CNa=12.4447 CP=58.417  M2.0: CD=0.44097 CNa=14.1601 CP=57.782
+4 Booster, Transition 4->5, Booster 5 [sustainer]    M0.3: CD=0.29743 CNa=7.3702 CP=33.172  M2.0: CD=0.34413 CNa=9.0411 CP=33.179
+4 Booster, Transition 4->5, Booster 5 [twin]         M0.3: CD=0.40813 CNa=12.4447 CP=58.417  M2.0: CD=0.44097 CNa=14.1601 CP=57.782
+5 Booster + FinCan after it [stack]                  ERROR RASAero: Attempted to divide by zero.
+5 Booster + FinCan after it [sustainer]              M0.3: CD=0.29743 CNa=7.3702 CP=33.172  M2.0: CD=0.34413 CNa=9.0411 CP=33.179
+5 Booster + FinCan after it [twin]                   ERROR RASAero: Attempted to divide by zero.
+6 BoatTail mid-sustainer, tube after [stack]         M0.3: CD=0.29067 CNa=4.0448 CP=33.937  M2.0: CD=0.33995 CNa=6.0547 CP=33.274
+6 BoatTail mid-sustainer, tube after [sustainer]     M0.3: CD=0.29067 CNa=4.0448 CP=33.937  M2.0: CD=0.33995 CNa=6.0547 CP=33.274
+6 BoatTail mid-sustainer, tube after [twin]          M0.3: CD=0.22633 CNa=3.9044 CP=35.382  M2.0: CD=0.26263 CNa=5.5895 CP=33.293
+7 two BoatTails [stack]                              M0.3: CD=0.23460 CNa=2.5448 CP=18.377  M2.0: CD=0.43705 CNa=5.5132 CP=29.866
+7 two BoatTails [sustainer]                          M0.3: CD=0.23460 CNa=2.5448 CP=18.377  M2.0: CD=0.43705 CNa=5.5132 CP=29.866
+7 two BoatTails [twin]                               M0.3: CD=0.20877 CNa=3.2794 CP=30.614  M2.0: CD=0.24966 CNa=5.3166 CP=31.454
+8 sustainer BoatTail then Booster [stack]            M0.3: CD=0.42713 CNa=11.8654 CP=45.508  M2.0: CD=0.44362 CNa=14.1383 CP=44.537
+8 sustainer BoatTail then Booster [sustainer]        M0.3: CD=0.25773 CNa=6.4952 CP=31.252  M2.0: CD=0.28981 CNa=8.7460 CP=32.574
+8 sustainer BoatTail then Booster [twin]             M0.3: CD=0.43289 CNa=12.7404 CP=48.385  M2.0: CD=0.48835 CNa=15.5358 CP=47.324
+9 second NoseCone mid-body [stack]                   M0.3: CD=0.32404 CNa=9.3702 CP=37.546  M2.0: CD=0.48868 CNa=11.1404 CP=34.057
+9 second NoseCone mid-body [sustainer]               M0.3: CD=0.32404 CNa=9.3702 CP=37.546  M2.0: CD=0.48868 CNa=11.1404 CP=34.057
+10 two NoseCones at the front [stack]                M0.3: CD=0.29868 CNa=7.8702 CP=36.863  M2.0: CD=0.34590 CNa=9.8903 CP=37.002
+10 two NoseCones at the front [sustainer]            M0.3: CD=0.29868 CNa=7.8702 CP=36.863  M2.0: CD=0.34590 CNa=9.8903 CP=37.002
+11 Booster right behind the nose [stack]             M0.3: CD=0.29743 CNa=7.3702 CP=33.172  M2.0: CD=0.34413 CNa=9.0411 CP=33.179
+11 Booster right behind the nose [sustainer]         M0.3: CD=0.18173 CNa=2.0000 CP=7.456  M2.0: CD=0.22751 CNa=2.6416 CP=8.495
+11 Booster right behind the nose [twin]              M0.3: CD=0.29743 CNa=7.3702 CP=33.172  M2.0: CD=0.34413 CNa=9.0411 CP=33.179
+12 sustainer with no NoseCone [stack]                ERROR RASAero: Attempted to divide by zero.
+12 sustainer with no NoseCone [sustainer]            ERROR RASAero: Attempted to divide by zero.

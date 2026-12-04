@@ -33,5 +33,28 @@ def test_not_a_hack_when_not_from_a_point():
 
 def test_example_drops_its_hack():
     p = next(e for e in EXAMPLES if e.name == "Base drag hack (short-wide).ork")
-    r = convert_file(p, Resolver("recommended"), IssueLog(echo=False), 1.0)
+    r = convert_file(p, Resolver("recommended"), IssueLog(echo=False))
     assert [p.kind for p in r.design.parts] == ["NoseCone", "BodyTube"]
+
+
+def test_hack_found_behind_a_zero_length_part():
+    # a zero-length tube after the cone used to hide it, writing a neck + flare unasked (audit M7)
+    r = conv(doc(stage(nose() + tube() + hack() + tube(L=0.0, name="Zero"))))
+    assert decided(r)["cd-override:Hack"] == "drop"
+    assert [p.kind for p in body(r)] == ["NoseCone", "BodyTube"]
+
+
+def test_hack_on_the_last_booster_is_dropped_not_cylinder():
+    # it used to be silently written as extra Booster cylinder (audit M7)
+    from .conftest import trap
+
+    def booster(extra):
+        r = conv(doc(stage(nose() + tube(children=trap()), name="Sus"),
+                     stage(tube(L=0.5, children=trap(name="BF")) + extra, name="Boost")))
+        return r, r.design.boosters[0]
+
+    r, b = booster(hack())
+    assert decided(r)["cd-override:Hack"] == "drop"
+    assert any("not airframe geometry" in m for m in msgs(r, "info"))
+    _, plain = booster("")
+    assert abs(b.length - plain.length) < 1e-9 and b.fin.location == plain.fin.location

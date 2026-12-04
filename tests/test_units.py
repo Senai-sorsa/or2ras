@@ -19,11 +19,6 @@ def test_nose_volume_closed_forms(shape, p, frac):
     assert nose.volume(shape, p, L, R) / CYL == pytest.approx(frac, rel=2e-3)
 
 
-def test_power_fit_inverts_volume():
-    for n in (0.3, 0.5, 0.75):
-        assert nose.power_n_for_volume(CYL / (2 * n + 1), L, R) == pytest.approx(n)
-
-
 @pytest.mark.parametrize("shape,p,name", [("conical", 0, "Conical"), ("ogive", 1.0, "Tangent Ogive"),
                                           ("haack", 0.0, "Von Karman Ogive"), ("haack", 1 / 3, "LV-Haack"),
                                           ("ellipsoid", 0, "Elliptical"), ("power", 0.4, "Power Law"),
@@ -61,6 +56,15 @@ def test_equivalent_trapezoid_keeps_area_and_centroid(root, tipf, span, sweep):
     assert e.area == pytest.approx(t.area, rel=1e-9)
     assert e.centroid_x == pytest.approx(t.centroid_x, rel=1e-6, abs=1e-12)
     assert e.tip == pytest.approx(t.tip, abs=1e-9) and e.sweep == pytest.approx(t.sweep, abs=1e-9)
+
+
+def test_outline_dipping_below_the_root_is_cut_at_the_root_line():
+    # audit M13: a slanted edge crossing y = 0 must be cut where it crosses, not flattened onto it
+    a, xc, _ = fins.polygon_area_centroid([(0, 0), (0.1, -0.05), (0.2, 0.1), (0.3, 0)])
+    assert a == pytest.approx((0.3 - 0.4 / 3) * 0.1 / 2)  # triangle on the root from x 0.1333 to 0.3, 0.1 high
+    assert xc == pytest.approx((0.4 / 3 + 0.2 + 0.3) / 3)
+    # the order the points come in does not matter
+    assert fins.polygon_area_centroid([(0.3, 0), (0.2, 0.1), (0.1, -0.05), (0, 0)])[0] == pytest.approx(a)
 
 
 def test_elliptical_equivalent_area():

@@ -1,0 +1,93 @@
+or2ras conversion log: Two stage high power rocket.ork -> Two stage high power rocket.CDX1
+summary: 0 error, 0 major, 4 warn, 11 info, 7 choices
+analyse in RASAero as: stack (Booster parts attached: pick the full stack)
+
+!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+!! DOES NOT TRANSFER AS DRAWN (4) - read this before using RASAero's numbers
+!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+!! SIMPLIFICATIONS AND MINOR INACCURACIES (4)
+!!   - nozzle: sustainer, booster 1 nozzle exit diameter unknown (OpenRocket keeps it in the motor file);
+!!     written as 0 [affects drag]
+!!       fix: Enter it in RAS: it sets the power-on base drag and the thrust gain with altitude.
+!!   - launch site: not carried to RAS's Flight Simulation: wind turbulence (10% intensity): RAS's wind is
+!!     steady [affects flight sim]
+!!       fix: Only RAS's flight sim is affected (aero is not). Check the Launch Site in RAS, or compare with
+!!         the matching OpenRocket simulation.
+!!   - Sustainer Switch Band: 0.382 x 0.382 in rail guide: RAS gives it a lot more drag than OpenRocket, so
+!!     expect a higher RAS CD [affects drag]
+!!       fix: if the rocket flies without it (rail vs rod, removable), set RailGuideDiameter to 0 in RAS
+!!   - stage 'Booster': 0.382 x 0.382 in rail guide: RAS gives it a lot more drag than OpenRocket, so expect a
+!!     higher RAS CD [affects drag]
+!!       fix: if the rocket flies without it (rail vs rod, removable), set RailGuideDiameter to 0 in RAS
+!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+
+PART MAPPING (converted part <- source component)
+   1. NoseCone <- Nose Cone
+   2. BodyTube <- Payload Bay
+   3. BodyTube <- Sustainer Forward Airframe
+   4. BodyTube <- Sustainer Switch Band
+   5. BodyTube <- Sustainer Aft Airframe
+   6. BodyTube <- Sustainer Fin Section
+   7. Booster <- stage 'Booster'
+
+CHOICES (re-run to answer differently)
+  stages: 2 OpenRocket stages
+     -> boosters: Sustainer + RAS Boosters (recommended)
+     why: RASAero has one sustainer plus at most 2 Booster parts, each a single tube with one fin set. All
+       stages fit that model.
+     or merge: One sustainer (all stages stacked) - exact full-stack geometry for aero; no staging
+  surface: Surface finish (OpenRocket: normal)
+     -> Rough Camouflage Paint: Rough Camouflage Paint (30.5 um) (recommended)
+     why: RASAero II has one finish for the whole rocket. The recommended one is closest to your parts'
+       average roughness (60.0 um).
+     or Galvanized Metal: Galvanized Metal (152 um)
+     or Camouflage Paint: Camouflage Paint (10.2 um) - drags like Smooth at low speed
+     or Cast Iron (Very Rough): Cast Iron (Very Rough) (254 um)
+     or Smooth Paint: Smooth Paint (6.35 um) - same name as in OpenRocket, but not the same roughness; drags
+       like Smooth at low speed
+     or Sheet Metal: Sheet Metal (4.06 um) - drags like Smooth at low speed
+     or Polished: Polished (1.27 um) - drags like Smooth at low speed
+     or Smooth (Zero Roughness): Smooth (Zero Roughness) (0 um) - drags like Smooth at low speed
+  turbulence: RASAero 'Turbulence' setting
+     -> on: On (fully turbulent) (recommended)
+     why: An analysis setting, not geometry. On treats the airflow over the rocket as fully turbulent, as
+       OpenRocket does.
+     or off: Off (laminar at first) - lower friction drag
+  modified-barrowman: RASAero 'Modified Barrowman' setting
+     -> on: On (Modified Barrowman) (recommended)
+     why: An analysis setting, not geometry. On adds the body's own lift below Mach 1, so the CP moves aft.
+       Off is standard Barrowman, as OpenRocket uses.
+     or off: Off (standard Barrowman) - same as OpenRocket
+  simulation: Which of OpenRocket's 2 simulations goes to RAS's Flight Simulation?
+     -> 1: Simulation 1: Simulation 1 (recommended)
+     why: RAS holds one launch site and one set of flight weights. Only RAS's flight sim uses them: the aero
+       is the same whichever is picked.
+     or 2: Simulation 2: Simulation 2 - wind 4.5 mph, rod 0.0 deg, site 0 ft, 6.16 lb at launch
+  nozzle:sustainer: Sustainer nozzle exit diameter
+     -> unknown: Unknown (written as 0) (no recommendation)
+     why: Not in the .ork (OpenRocket keeps it with the motor). It is smaller than the motor (mount inside
+       1.520 in). Leave it unknown to enter it later in RAS.
+  nozzle:booster1: Booster 1 nozzle exit diameter
+     -> unknown: Unknown (written as 0) (no recommendation)
+     why: Not in the .ork (OpenRocket keeps it with the motor). It is smaller than the motor (mount inside
+       1.520 in). Leave it unknown to enter it later in RAS.
+
+NOTES - exact or harmless conversions, explained (11)
+  - Rail Button: 2 rail guides -> 1 RAS entry (each entry is a pair)
+  - Booster: stage -> RAS Booster 1: shoulder 0.00 in + cylinder 25.00 in; analyse with the 'stack'
+    configuration
+  - surface: surface -> Rough Camouflage Paint (effective OpenRocket ks 60.0 um)
+  - launch site: from OpenRocket's simulation 'Simulation 1': altitude 0 ft, rod 10.0 ft at 0.0 deg, wind 4.5
+    mph (+ = headwind), 59.0 F, standard pressure
+  - Sustainer Main: parachute 36.0 in, CD 0.80 (OpenRocket auto) -> RAS recovery device 2 at 500 ft
+  - Sustainer Drogue: parachute 12.0 in, CD 0.80 (OpenRocket auto) -> RAS recovery device 1 at apogee
+  - Booster Chute: parachute in booster stage 'Booster' not written: RASAero simulates only the sustainer's
+    descent
+  - simulation: weights from OpenRocket's simulation 'Simulation 1': Sustainer 3.16 lb / CG 38.54 in, Booster1
+    5.67 lb / CG 52.36 in (boosters: the whole stack they lift)
+  - simulation: engines left blank: pick them in RAS's Flight Simulation (RAS cannot read OpenRocket's motors)
+  - Sustainer Fin Section: 3 square-edge fins, 0.125 in thick: RAS charges blunt fin edges by their frontal
+    area, more drag than OpenRocket (which charges more body friction instead); compare total CD only [affects
+    drag]
+  - stage 'Booster': 3 square-edge fins, 0.118 in thick: RAS charges blunt fin edges by their frontal area,
+    more drag than OpenRocket (which charges more body friction instead); compare total CD only [affects drag]

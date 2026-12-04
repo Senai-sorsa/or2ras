@@ -1,0 +1,96 @@
+<?xml version='1.0' encoding='utf-8'?>
+<openrocket version="1.10" creator="or2ras">
+  <rocket>
+    <name>AeroPac104KStageOne&amp;Two-2</name>
+    <comment>AeroPac 104K Carmack Prize Rocket
+Black Rock Launch Site
+
+GPS Altitude
+Altitude = 104659 ft
+
+Apogee 17.1 miles downrange.
+
+RASAero II Prediction = 113786 ft
+Error = 8.72%</comment>
+    <referencetype>maximum</referencetype>
+    <subcomponents>
+      <stage>
+        <name>Sustainer</name>
+        <subcomponents>
+          <nosecone>
+            <name>NoseCone 1</name>
+            <finish>smooth</finish>
+            <length>0.381</length>
+            <shape>haack</shape>
+            <shapeparameter>0</shapeparameter>
+            <aftradius>0.039116</aftradius>
+            <subcomponents />
+          </nosecone>
+          <bodytube>
+            <name>BodyTube 2</name>
+            <finish>smooth</finish>
+            <length>1.2192</length>
+            <radius>0.039116</radius>
+            <subcomponents>
+              <trapezoidfinset>
+                <name>BodyTube 2 fins</name>
+                <finish>smooth</finish>
+                <axialoffset method="bottom">0</axialoffset>
+                <fincount>3</fincount>
+                <thickness>0.003175</thickness>
+                <crosssection>airfoil</crosssection>
+                <rootchord>0.1778</rootchord>
+                <tipchord>0.04445</tipchord>
+                <sweeplength>0.09525</sweeplength>
+                <height>0.0635</height>
+              </trapezoidfinset>
+            </subcomponents>
+          </bodytube>
+          <transition>
+            <name>BoatTail 3</name>
+            <finish>smooth</finish>
+            <length>0.1397</length>
+            <shape>conical</shape>
+            <foreradius>0.039116</foreradius>
+            <aftradius>0.038989</aftradius>
+            <subcomponents />
+          </transition>
+        </subcomponents>
+      </stage>
+      <stage>
+        <name>Booster 1</name>
+        <subcomponents>
+          <transition>
+            <name>Booster 4 shoulder</name>
+            <finish>smooth</finish>
+            <length>0.04445</length>
+            <shape>conical</shape>
+            <foreradius>0.039116</foreradius>
+            <aftradius>0.051435</aftradius>
+            <subcomponents />
+          </transition>
+          <bodytube>
+            <name>Booster 4</name>
+            <finish>smooth</finish>
+            <length>1.4351</length>
+            <radius>0.051435</radius>
+            <subcomponents>
+              <trapezoidfinset>
+                <name>Booster 4 fins</name>
+                <finish>smooth</finish>
+                <axialoffset method="bottom">-0.1016</axialoffset>
+                <fincount>3</fincount>
+                <thickness>0.0047625</thickness>
+                <crosssection>airfoil</crosssection>
+                <rootchord>0.288925</rootchord>
+                <tipchord>0.0762</tipchord>
+                <sweeplength>0.250825</sweeplength>
+                <height>0.0889</height>
+              </trapezoidfinset>
+            </subcomponents>
+          </bodytube>
+        </subcomponents>
+      </stage>
+    </subcomponents>
+  </rocket>
+</openrocket>

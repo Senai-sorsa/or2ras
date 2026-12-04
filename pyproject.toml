@@ -12,6 +12,6 @@ test = ["pytest", "hypothesis"]
 or2ras = "or2ras.cli:main"
 
 [tool.pytest.ini_options]
-pythonpath = ["."]
+pythonpath = [".", "tools"]
 testpaths = ["tests"]
 addopts = "-p no:cacheprovider"

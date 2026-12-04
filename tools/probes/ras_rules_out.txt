@@ -1,0 +1,49 @@
+fin count 1                            ERROR RASAero: FinModifiedNewtonianTheroryCNAlphaCP Error-  Fin Count not handled!
+fin count 2                            ERROR RASAero: FinModifiedNewtonianTheroryCNAlphaCP Error-  Fin Count not handled!
+fin count 3                            CD.3=0.63256 CNa.3=9.0602 CP.3=47.752 finfr=0.34070 CD2=0.59535
+fin count 4                            CD.3=0.75997 CNa.3=11.4136 CP.3=50.105 finfr=0.45427 CD2=0.69365
+fin count 5                            CD.3=0.88739 CNa.3=12.2962 CP.3=50.756 finfr=0.56784 CD2=0.79195
+fin count 6                            CD.3=1.01480 CNa.3=14.3554 CP.3=51.962 finfr=0.68141 CD2=0.89024
+fin count 7                            CD.3=1.14222 CNa.3=16.4146 CP.3=52.866 finfr=0.79498 CD2=0.98854
+fin count 8                            CD.3=1.26963 CNa.3=18.4739 CP.3=53.568 finfr=0.90855 CD2=1.08683
+fin count 12                           ERROR RASAero: FinModifiedNewtonianTheroryCNAlphaCP Error-  Fin Count not handled!
+shape 'Tangent Ogive'                  CD.3=0.75997 CNa.3=11.4136 CP.3=50.105 finfr=0.45427 CD2=0.69365
+shape 'Von Karman Ogive'               CD.3=0.75997 CNa.3=11.4136 CP.3=50.201 finfr=0.45427 CD2=0.68322
+shape 'Von Karman'                     CD.3=0.73378 CNa.3=11.4136 CP.3=48.799 finfr=0.45427 CD2=0.61655
+shape 'LV-Haack'                       CD.3=0.75997 CNa.3=11.4136 CP.3=50.037 finfr=0.45427 CD2=0.70340
+shape 'Conical'                        CD.3=0.75320 CNa.3=11.4136 CP.3=50.668 finfr=0.45427 CD2=0.68988
+shape 'Parabolic'                      CD.3=0.75983 CNa.3=11.4136 CP.3=50.201 finfr=0.45427 CD2=0.70224
+shape 'Elliptical'                     CD.3=0.76477 CNa.3=11.4136 CP.3=49.733 finfr=0.45427 CD2=0.73337
+shape 'Power Law'                      CD.3=4.56339 CNa.3=11.4136 CP.3=48.799 finfr=0.45427 CD2=1.93468
+shape 'Ogive'                          CD.3=0.75997 CNa.3=11.4136 CP.3=50.105 finfr=0.45427 CD2=0.69365
+shape 'Haack'                          CD.3=0.73378 CNa.3=11.4136 CP.3=48.799 finfr=0.45427 CD2=0.61655
+shape 'garbage'                        CD.3=0.73378 CNa.3=11.4136 CP.3=48.799 finfr=0.45427 CD2=0.61655
+Power Law n=0.5                        CD.3=0.75983 CNa.3=11.4136 CP.3=50.201 finfr=0.45427 CD2=0.70224
+Power Law n=0.75                       CD.3=0.75588 CNa.3=11.4136 CP.3=50.481 finfr=0.45427 CD2=0.68068
+Power Law n=0.3                        CD.3=0.76534 CNa.3=11.4136 CP.3=49.850 finfr=0.45427 CD2=0.81423
+airfoil 'Square'                       CD.3=0.75997 CNa.3=11.4136 CP.3=50.105 finfr=0.45427 CD2=0.69365
+airfoil 'Rounded'                      CD.3=0.46913 CNa.3=11.4136 CP.3=50.105 finfr=0.16343 CD2=0.50559
+airfoil 'Double Wedge'                 CD.3=0.36916 CNa.3=11.4136 CP.3=50.105 finfr=0.11884 CD2=0.39863
+airfoil 'Biconvex'                     CD.3=0.36670 CNa.3=11.4136 CP.3=50.105 finfr=0.11638 CD2=0.37828
+airfoil 'Hexagonal'                    CD.3=0.36916 CNa.3=11.4136 CP.3=50.105 finfr=0.11884 CD2=0.42840
+airfoil 'Hexagonal Blunt Base'         CD.3=0.42454 CNa.3=11.4136 CP.3=50.105 finfr=0.11884 CD2=0.47225
+airfoil 'Single Wedge'                 CD.3=0.42208 CNa.3=11.4136 CP.3=50.105 finfr=0.11638 CD2=0.40910
+airfoil 'Subsonic NACA'                CD.3=0.37241 CNa.3=11.4136 CP.3=50.105 finfr=0.12209 CD2=0.46858
+airfoil 'NACA'                         CD.3=0.25031 CNa.3=11.4136 CP.3=50.105 finfr=0.00000 CD2=0.36224
+airfoil 'garbage'                      CD.3=0.25031 CNa.3=11.4136 CP.3=50.105 finfr=0.00000 CD2=0.36224
+surface 'Smooth (Zero Roughness)'      CD.3=0.75997 CNa.3=11.4136 CP.3=50.105 finfr=0.45427 CD2=0.69365
+surface 'Polished'                     CD.3=0.75997 CNa.3=11.4136 CP.3=50.105 finfr=0.45427 CD2=0.69365
+surface 'Sheet Metal'                  CD.3=0.75997 CNa.3=11.4136 CP.3=50.105 finfr=0.45427 CD2=0.69401
+surface 'Smooth Paint'                 CD.3=0.75997 CNa.3=11.4136 CP.3=50.105 finfr=0.45427 CD2=0.70084
+surface 'Camouflage Paint'             CD.3=0.75997 CNa.3=11.4136 CP.3=50.105 finfr=0.45427 CD2=0.70878
+surface 'Rough Camouflage Paint'       CD.3=0.79162 CNa.3=11.4136 CP.3=50.105 finfr=0.45427 CD2=0.73095
+surface 'Galvanized Metal'             CD.3=0.86221 CNa.3=11.4136 CP.3=50.105 finfr=0.45427 CD2=0.77605
+surface 'Cast Iron (Very Rough)'       CD.3=0.89296 CNa.3=11.4136 CP.3=50.105 finfr=0.45427 CD2=0.79475
+surface 'Cast Iron'                    ERROR RASAero: Unknown surface finish: Cast Iron
+surface 'garbage'                      ERROR RASAero: Unknown surface finish: garbage
+turbulence True                        CD.3=0.75997 CNa.3=11.4136 CP.3=50.105 finfr=0.45427 CD2=0.69365
+turbulence False                       CD.3=0.49482 CNa.3=11.4136 CP.3=50.105 finfr=0.19660 CD2=0.69267
+fin Location 8 (chord 8)               CD.3=0.75997 CNa.3=11.4136 CP.3=50.105 finfr=0.45427 CD2=0.69365
+fin Location 10 (chord 8)              CD.3=0.75997 CNa.3=11.4136 CP.3=48.456 finfr=0.45427 CD2=0.69365
+fin Location 6 (chord 8)               CD.3=0.75997 CNa.3=11.4136 CP.3=51.755 finfr=0.45427 CD2=0.69365
+fin Location 4 (chord 8)               CD.3=0.75997 CNa.3=11.4136 CP.3=53.405 finfr=0.45427 CD2=0.69365

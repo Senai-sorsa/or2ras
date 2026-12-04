@@ -1,0 +1,258 @@
+== 3D printable nose cone and fins
+  OR warnings: Messages[Unknown surface finish: Rough (500 µm), defaulting to Smooth.,Unsupported component 'Shock Cord', ignoring.,Unsupported component 'Mass Component', ignoring.,Instance count of 'Launch lug' not set to 2, defaulting to 2 and adjusting launch lug length accordingly.,Unsupported component 'Centering Ring', ignoring.,Unsupported component 'Inner Tube', ignoring.,Unsupported component 'Tube Coupler', ignoring.]
+  OR errors:   Messages[RASAero only supports apogee and altitude deployment events for parachute 'Parachute', not 'First ejection charge of this stage']
+  OR aero         cd 0.767 cna 12.27 cp  10.23
+  OR export  RAS  cd 0.905 cna 12.03 cp  10.26   NoseCone[Tangent Ogive] BodyTube BodyTube(3f c2.00 s1.18 Rounded) | end 12.94 in
+  or2ras     RAS  cd 0.984 cna 12.03 cp  10.26   NoseCone[Tangent Ogive] BodyTube BodyTube(3f c2.00 s1.18 Rounded) | end 12.94 in
+             warn: sticks out 0.197 in behind the base: OpenRocket gives it no drag and RASAero has no part for it, so it is in n
+             warn: 1 launch lug(s) on this body: one RASAero entry is a pair, so RAS counts 2
+             warn: surface -> Cast Iron (Very Rough) (effective OpenRocket ks 331.5 um)
+             warn: deploys at the motor's ejection charge; written as apogee (RASAero has no ejection-delay event)
+             warn: 0.276 in launch lug: RAS gives it a lot more drag than OpenRocket, so expect a higher RAS CD
+             warn: 3 rounded-edge fins, 0.079 in thick: RAS charges blunt fin edges by their frontal area, a lot more drag than O
+
+== A simple model rocket
+  OR warnings: Messages[Unsupported component 'Shock Cord', ignoring.,Unsupported component 'Mass Component', ignoring.,Instance count of 'Launch lug' not set to 2, defaulting to 2 and adjusting launch lug length accordingly.,Unsupported component 'Centering Ring', ignoring.,Unsupported component 'Inner Tube', ignoring.]
+  OR errors:   Messages[RASAero only supports apogee and altitude deployment events for parachute 'Parachute', not 'First ejection charge of this stage']
+  OR aero         cd 0.634 cna 12.15 cp  12.53
+  OR export  RAS  cd 0.923 cna 11.88 cp  12.57   NoseCone[Tangent Ogive] BodyTube(3f c2.00 s1.18 Rounded) | end 15.75 in
+  or2ras     RAS  cd 0.923 cna 11.88 cp  12.57   NoseCone[Tangent Ogive] BodyTube(3f c2.00 s1.18 Rounded) | end 15.75 in
+             warn: sticks out 0.197 in behind the base: OpenRocket gives it no drag and RASAero has no part for it, so it is in n
+             warn: 1 launch lug(s) on this body: one RASAero entry is a pair, so RAS counts 2
+             warn: deploys at the motor's ejection charge; written as apogee (RASAero has no ejection-delay event)
+             warn: 0.276 in launch lug: RAS gives it a lot more drag than OpenRocket, so expect a higher RAS CD
+             warn: 3 rounded-edge fins, 0.079 in thick: RAS charges blunt fin edges by their frontal area, a lot more drag than O
+
+== Airstart timing
+  OR warnings: Messages[Unsupported component 'Tube Coupler', ignoring.,Unsupported component 'Mass Component', ignoring.,Unsupported component 'Centering Ring', ignoring.,Unsupported component 'Inner Tube', ignoring.]
+  OR errors:   Messages[]
+  OR aero         cd 0.358 cna  5.27 cp  60.54
+  OR export  RAS  cd 0.284 cna  5.10 cp  60.64   NoseCone[Tangent Ogive] BodyTube BodyTube BodyTube(3f c13.40 s4.80 Square) | end 101.00 in
+  or2ras     RAS  cd 0.284 cna  5.10 cp  60.64   NoseCone[Tangent Ogive] BodyTube BodyTube BodyTube(3f c13.40 s4.80 Square) | end 101.00 in
+
+== ARC payload rocket
+  OR warnings: Messages[Unsupported component 'Mass Component', ignoring.,Unsupported component 'Tube Coupler', ignoring.,Unsupported component 'Inner Tube', ignoring.,Unsupported component 'Centering Ring', ignoring.,<html>Stage Payload has no motor. <br>&nbsp --> When adding a motor in RASAero, don't forget to update the stage mass and CG.</html>]
+  OR errors:   Messages[Fin set 'Trapezoidal fin set #1' must have a fin count between 3 and 8.,RASAero only supports apogee and altitude deployment events for parachute 'Elliptical 12-Gore 12" Parachute', not 'Lower stage separation',RASAero only supports apogee and altitude deployment events for parachute 'Elliptical 12-Gore 15" Parachute', not 'First ejection charge of this stage']
+  OR aero         cd 0.663 cna  8.54 cp  30.73
+  OR export  RAS  cd 0.181 cna  2.00 cp   3.26   NoseCone[Tangent Ogive] BodyTube | end 12.00 in
+  or2ras     RAS  cd 0.181 cna  2.00 cp   3.26   NoseCone[Tangent Ogive] BodyTube Booster(3f c2.97 s2.18 Square) | end 12.00 in
+             warn: parachute deploys at 'lowerstageseparation', which RASAero cannot do (apogee or altitude only); not written
+
+== Base drag hack (short-wide)
+  OR warnings: Messages[Unsupported component 'Shock Cord', ignoring.,Unsupported component 'Mass Component', ignoring.,Instance count of 'Launch Lug' not set to 2, defaulting to 2 and adjusting launch lug length accordingly.,Unsupported component 'Freeform Fin Set', ignoring.,Unsupported component 'Centering Ring', ignoring.,Unsupported component 'Inner Tube', ignoring.,Could not find RASAero motor for 'E12']
+  OR errors:   Messages[Transition 'Base-Drag Hack Transition' should have the same fore radius as the aft radius (0.039370) of its previous component, not 0.000015.,RASAero only supports apogee and altitude deployment events for parachute '18" Mylar Parachute', not 'First ejection charge of this stage']
+  OR aero         cd 0.274 cna  8.34 cp   6.55
+  OR export  RAS  cd 0.275 cna  2.00 cp   0.60   NoseCone[Elliptical] BodyTube | end 6.56 in
+  or2ras     RAS  cd 0.376 cna  6.16 cp   4.50   NoseCone[Elliptical] BodyTube(4f c2.62 s2.16 Rounded) | end 6.56 in
+             warn: 1 launch lug(s) on this body: one RASAero entry is a pair, so RAS counts 2
+             warn: freeform fins -> best-fit trapezoid (same root and span; tip 1.202 in, sweep 1.944 in): 10.2% of the fin area 
+             warn: surface -> Rough Camouflage Paint (effective OpenRocket ks 24.5 um)
+             warn: deploys at the motor's ejection charge; written as apogee (RASAero has no ejection-delay event)
+
+== Chute release
+  OR warnings: Messages[Unsupported component 'Shock Cord', ignoring.,Unsupported component 'Mass Component', ignoring.,Unsupported component 'Tube Coupler', ignoring.,Unsupported component 'Centering Ring', ignoring.,Unsupported component 'Inner Tube', ignoring.]
+  OR errors:   Messages[RASAero only supports apogee and altitude deployment events for parachute 'Reefed Parachute', not 'First ejection charge of this stage']
+  OR aero         cd 0.536 cna 12.90 cp  32.67
+  OR export  RAS  cd 0.609 cna 12.61 cp  32.79   NoseCone[Tangent Ogive] BodyTube BodyTube(3f c5.28 s3.12 Rounded) | end 40.75 in
+  or2ras     RAS  cd 0.609 cna 12.61 cp  32.79   NoseCone[Tangent Ogive] BodyTube BodyTube(3f c5.28 s3.12 Rounded) | end 40.75 in
+             warn: deploys at the motor's ejection charge; written as apogee (RASAero has no ejection-delay event)
+             warn: 0.438 x 0.297 in rail guide: RAS gives it a lot more drag than OpenRocket, so expect a higher RAS CD
+             warn: 3 rounded-edge fins, 0.187 in thick: RAS charges blunt fin edges by their frontal area, a lot more drag than O
+
+== Clustered motors
+  OR warnings: Messages[Unsupported component 'Inner Tube', ignoring.,Unsupported component 'Centering Ring', ignoring.,Unsupported component 'Shock Cord', ignoring.,Unsupported component 'Mass Component', ignoring.,Instance count of 'Launch lug' not set to 2, defaulting to 2 and adjusting launch lug length accordingly.,Unsupported component 'Elliptical Fin Set', ignoring.]
+  OR errors:   Messages[RASAero only supports apogee and altitude deployment events for parachute 'Parachute', not 'First ejection charge of this stage']
+  OR aero         cd 0.624 cna  9.44 cp  20.48
+  OR export  RAS  cd 0.328 cna  2.00 cp   1.31   NoseCone[Elliptical] BodyTube | end 27.56 in
+  or2ras     RAS  cd 0.623 cna  9.19 cp  20.55   NoseCone[Elliptical] BodyTube(3f c2.36 s2.36 Square) | end 27.56 in
+             warn: sticks out 0.197 in behind the base: OpenRocket gives it no drag and RASAero has no part for it, so it is in n
+             warn: elliptical fins -> best-fit trapezoid (same root and span; tip 1.385 in, sweep 0.488 in): 10.9% of the fin are
+             warn: deploys at the motor's ejection charge; written as apogee (RASAero has no ejection-delay event)
+             warn: 0.276 in launch lug: RAS gives it a lot more drag than OpenRocket, so expect a higher RAS CD
+
+== Deployable payload
+  OR warnings: Messages[Unsupported component 'Mass Component', ignoring.,Unsupported component 'Tube Coupler', ignoring.,Unsupported component 'Shock Cord', ignoring.,Instance count of 'Launch lug' not set to 2, defaulting to 2 and adjusting launch lug length accordingly.,Unsupported component 'Centering Ring', ignoring.,Unsupported component 'Inner Tube', ignoring.,<html>Stage Deployable Payload has no motor. <br>&nbsp --> When adding a motor in RASAero, don't forget to update the stage mass and CG.</html>]
+  OR errors:   Messages[RASAero only supports apogee and altitude deployment events for parachute 'Parachute, plastic, preassembled, 10 in., PN 2262', not 'Lower stage separation',RASAero only supports apogee and altitude deployment events for parachute 'Parachute kit, plastic, 8 in., PN 2260', not 'First ejection charge of this stage']
+  OR aero         cd 0.668 cna 11.71 cp  15.49
+  OR export  RAS  cd 0.189 cna  2.00 cp   1.83   NoseCone[Tangent Ogive] BodyTube Booster(3f c2.00 s1.18 Rounded) | end 7.94 in
+  or2ras     RAS  cd 0.189 cna  2.00 cp   1.83   NoseCone[Tangent Ogive] BodyTube Booster(3f c2.00 s1.18 Rounded) | end 7.94 in
+             warn: sticks out 0.197 in behind the base: OpenRocket gives it no drag and RASAero has no part for it, so it is in n
+             warn: 1 launch lug(s) on booster 'Booster': its one RASAero entry is a pair, so RAS counts 2
+             warn: parachute deploys at 'lowerstageseparation', which RASAero cannot do (apogee or altitude only); not written
+             warn: 0.276 in launch lug: RAS gives it a lot more drag than OpenRocket, so expect a higher RAS CD
+             warn: 3 rounded-edge fins, 0.079 in thick: RAS charges blunt fin edges by their frontal area, a lot more drag than O
+
+== Dual parachute deployment
+  OR warnings: Messages[Unsupported component 'Tube Coupler', ignoring.,Unsupported component 'Inner Tube', ignoring.,Unsupported component 'Centering Ring', ignoring.,Could not find RASAero motor for 'G64W']
+  OR errors:   Messages[]
+  OR aero         cd 0.815 cna 15.01 cp  47.10
+  OR export  RAS  cd 0.824 cna 14.62 cp  47.39   NoseCone[Tangent Ogive] BodyTube BodyTube BodyTube BodyTube(3f c6.00 s3.00 Square) | end 58.15 in
+  or2ras     RAS  cd 0.824 cna 14.62 cp  47.39   NoseCone[Tangent Ogive] BodyTube BodyTube BodyTube BodyTube(3f c6.00 s3.00 Square) | end 58.15 in
+             warn: 0.382 x 0.382 in rail guide: RAS gives it a lot more drag than OpenRocket, so expect a higher RAS CD
+
+== Parallel booster staging
+  OR warnings: Messages[Unsupported component 'Booster Set', ignoring.,Unsupported component 'Shock Cord', ignoring.]
+  OR errors:   Messages[RASAero only supports apogee and altitude deployment events for parachute 'Parachute, 36 in., nylon, 8 lines', not 'First ejection charge of this stage']
+  OR aero         cd 1.618 cna 18.02 cp  38.36
+  OR export  RAS  cd 1.163 cna  9.42 cp  35.03   NoseCone[Tangent Ogive] BodyTube(4f c3.00 s2.00 Square) | end 45.00 in
+  or2ras     RAS  cd 1.163 cna  9.42 cp  35.03   NoseCone[Tangent Ogive] BodyTube(4f c3.00 s2.00 Square) | end 45.00 in
+             major: parallel (side) booster dropped: RASAero models one axisymmetric stack only
+             warn: deploys at the motor's ejection charge; written as apogee (RASAero has no ejection-delay event)
+             warn: 0.382 x 0.382 in rail guide: RAS gives it a lot more drag than OpenRocket, so expect a higher RAS CD
+             warn: 4 square-edge fins, 0.250 in thick: RAS charges blunt fin edges by their frontal area, a lot more drag than Op
+
+== Pods--airframes and winglets
+  OR warnings: Messages[Unsupported component 'Shock Cord', ignoring.,Instance count of 'Launch Lug' not set to 2, defaulting to 2 and adjusting launch lug length accordingly.,Unsupported component 'Freeform Fin Set', ignoring.,Unsupported component 'Pod Set', ignoring.,Could not find RASAero motor for 'C12',Could not find RASAero motor for 'D16']
+  OR errors:   Messages[Fin set 'Vertical stabilizer' must have a fin count between 3 and 8.,RASAero only supports apogee and altitude deployment events for parachute 'Parachute kit, plastic, 12 in., PN 2263', not 'First ejection charge of this stage']
+  OR aero         cd 0.818 cna 23.23 cp  13.46
+  OR export  RAS  cd 0.179 cna  2.00 cp   2.50   NoseCone[Tangent Ogive] | end 5.38 in
+  or2ras     RAS  cd 0.607 cna 12.18 cp  12.85   NoseCone[Tangent Ogive] BodyTube BodyTube(5f c4.40 s1.30 Rounded) | end 17.38 in
+             major: pod set dropped: RASAero models one axisymmetric stack only
+             major: pod set dropped: RASAero models one axisymmetric stack only
+             warn: on a nosecone in OpenRocket; RASAero only takes it on a tube, moved to 'Airframe' (same axial position)
+             warn: 2x 'Wings' + 2x 'Left ventral fin' + 1x 'Vertical stabilizer' combined into one RAS set of 5 fins with the per
+             warn: 1 launch lug(s) on this body: one RASAero entry is a pair, so RAS counts 2
+             warn: fins not evenly spaced (gaps 90, 60, 60, 60, 90 deg); RASAero assumes even spacing
+             major: freeform fins -> best-fit trapezoid (same root and span; tip 0.246 in, sweep 0.368 in): 42.7% of the fin area 
+             major: 1-fin set dropped (RASAero needs 3-8)
+             warn: deploys at the motor's ejection charge; written as apogee (RASAero has no ejection-delay event)
+             warn: 0.173 in launch lug: RAS gives it a lot more drag than OpenRocket, so expect a higher RAS CD
+             warn: 5 rounded-edge fins, 0.093 in thick: RAS charges blunt fin edges by their frontal area, a lot more drag than O
+
+== Pods--powered with recovery deployment
+  OR warnings: Messages[Unsupported component 'Tube Coupler', ignoring.,Unsupported component 'Shock Cord', ignoring.,Instance count of 'Rail Button' equals 1, defaulting to 2.,<html>Stage Booster has no motor. <br>&nbsp --> When adding a motor in RASAero, don't forget to update the stage mass and CG.</html>,<html>Stage Sustainer has no motor. <br>&nbsp --> When adding a motor in RASAero, don't forget to update the stage mass and CG.</html>]
+  OR errors:   Messages[Fin set 'main Strake Trapezoidal Fin Set #1' must have a fin count between 3 and 8.,Stage 'Booster' can only contain a body tube (incl. shoulder transition).,Fin set 'Main Trapezoidal Fin Set #1' must have a fin count between 3 and 8.,RASAero only supports apogee and altitude deployment events for parachute 'Parachute kit, plastic, 12 in., PN 2263', not 'First ejection charge of this stage',RASAero only supports apogee and altitude deployment events for parachute 'Parachute, plastic, preassembled, 10 in., PN 2262', not 'First ejection charge of this stage']
+  OR aero         cd 1.281 cna 26.60 cp  26.17
+  OR export  RAS  cd 0.199 cna  2.00 cp   3.68   NoseCone[Tangent Ogive] BodyTube | end 13.91 in
+  or2ras     RAS  cd 0.793 cna  4.02 cp  14.76   NoseCone[Tangent Ogive] BodyTube BodyTube(5f c4.75 s0.61 Square) Booster(5f c3.00 s1.23 Square) BoatTail | end 31.71 in
+             major: pod set dropped: RASAero models one axisymmetric stack only
+             major: pod set dropped: RASAero models one axisymmetric stack only
+             major: pod set dropped: RASAero models one axisymmetric stack only
+             warn: sticks out 0.024 in behind the base: OpenRocket gives it no drag and RASAero has no part for it, so it is in n
+             warn: 2x 'main Strake Trapezoidal Fin Set #2' + 1x 'main Strake Trapezoidal Fin Set #1' + 2x 'main Strake Trapezoida
+             warn: 1 rail guide(s) on this body: one RASAero entry is a pair, so RAS counts 2
+             warn: fins not evenly spaced (gaps 90, 30, 120, 30, 90 deg); RASAero assumes even spacing
+             warn: booster boattail 0.80 in to 0.759 in written as a BoatTail part after the last booster. Do not add another Boo
+             warn: booster tail has steps / small tubes; modelled as one boattail 0.80 in to 0.759 in
+             warn: 1x 'Main Trapezoidal Fin Set #1' + 2x 'Main Trapezoidal Fin Set #3R' + 2x 'Main Trapezoidal Fin Set #2' combin
+             major: dropped: a RAS booster carries one fin set (kept 'Main Trapezoidal Fin Set #1'); keeping it on a BodyTube afte
+             warn: fins not evenly spaced (gaps 90, 30, 120, 30, 90 deg); RASAero assumes even spacing
+             warn: 1 rail guide(s) on booster 'Booster': its one RASAero entry is a pair, so RAS counts 2
+             warn: deploys at the motor's ejection charge; written as apogee (RASAero has no ejection-delay event)
+             warn: 0.165 x 0.206 in rail guide: RAS gives it a lot more drag than OpenRocket, so expect a higher RAS CD
+             warn: 0.165 x 0.206 in rail guide: RAS gives it a lot more drag than OpenRocket, so expect a higher RAS CD
+             warn: 5 square-edge fins, 0.094 in thick: RAS charges blunt fin edges by their frontal area, a lot more drag than Op
+             warn: part 4 Booster: behind BodyTube fins overhanging 0.0040 in: opens and runs, but OK in those fins' Edit dialog 
+
+== Simulation extensions
+  OR warnings: Messages[Unsupported component 'Shock Cord', ignoring.,Unsupported component 'Mass Component', ignoring.,Unsupported component 'Tube Coupler', ignoring.,Unsupported component 'Bulkhead', ignoring.,Unsupported component 'Inner Tube', ignoring.,Unsupported component 'Centering Ring', ignoring.,Could not find RASAero motor for '2800CC172L-L540']
+  OR errors:   Messages[Fin set 'CONTROL' must have a fin count between 3 and 8.,Fin set 'Main fin set #1' must have a fin count between 3 and 8.]
+  OR aero         cd 0.565 cna 17.97 cp  71.46
+  OR export  RAS  cd 0.190 cna  2.00 cp   9.72   NoseCone[Tangent Ogive] BodyTube | end 64.57 in
+  or2ras     RAS  cd 0.520 cna 16.66 cp  73.85   NoseCone[Tangent Ogive] BodyTube(3f c1.97 s3.94 Subsonic NACA) BodyTube BodyTube(3f c19.49 s7.28 Square) | end 106.50 in
+             major: 2 fins -> 3 identical fins
+             warn: airfoil fins -> Subsonic NACA
+             warn: fin cant -3.98195 deg dropped: RASAero has no cant or roll. OpenRocket's static CD/CNa/CP barely change with i
+             warn: fin cant 1 deg dropped: RASAero has no cant or roll. OpenRocket's static CD/CNa/CP barely change with it (5 de
+
+== Simulation scripting
+  OR warnings: Messages[Unsupported component 'Shock Cord', ignoring.,Unsupported component 'Mass Component', ignoring.,Unsupported component 'Tube Coupler', ignoring.,Unsupported component 'Bulkhead', ignoring.,Unsupported component 'Inner Tube', ignoring.,Unsupported component 'Centering Ring', ignoring.,Could not find RASAero motor for '2800CC172L-L540']
+  OR errors:   Messages[Fin set 'CONTROL' must have a fin count between 3 and 8.,Fin set 'Main fin set #1' must have a fin count between 3 and 8.]
+  OR aero         cd 0.565 cna 17.97 cp  71.46
+  OR export  RAS  cd 0.190 cna  2.00 cp   9.72   NoseCone[Tangent Ogive] BodyTube | end 64.57 in
+  or2ras     RAS  cd 0.520 cna 16.66 cp  73.85   NoseCone[Tangent Ogive] BodyTube(3f c1.97 s3.94 Subsonic NACA) BodyTube BodyTube(3f c19.49 s7.28 Square) | end 106.50 in
+             major: 2 fins -> 3 identical fins
+             warn: airfoil fins -> Subsonic NACA
+             warn: fin cant 1 deg dropped: RASAero has no cant or roll. OpenRocket's static CD/CNa/CP barely change with it (5 de
+
+== Three stage low power rocket
+  OR warnings: Messages[Unsupported component 'Shock Cord', ignoring.,Unsupported component 'Mass Component', ignoring.,Unsupported component 'Inner Tube', ignoring.,Unsupported component 'Centering Ring', ignoring.,Instance count of 'Launch lug' not set to 2, defaulting to 2 and adjusting launch lug length accordingly.,Unsupported component 'Tube Coupler', ignoring.,Unsupported component 'Freeform Fin Set', ignoring.]
+  OR errors:   Messages[Body tube 'Body tube' in stage 'Booster stage' must have a TrapezoidFinSet.,RASAero only supports apogee and altitude deployment events for parachute 'Parachute', not 'First ejection charge of this stage']
+  OR aero         cd 1.187 cna 45.75 cp  16.96
+  OR export  RAS  cd 0.923 cna 11.86 cp  12.58   NoseCone[Tangent Ogive] BodyTube(3f c1.97 s1.18 Rounded) Booster(3f c3.15 s1.57 Rounded) | end 15.75 in
+  or2ras     RAS  cd 0.923 cna 11.86 cp  12.58   NoseCone[Tangent Ogive] BodyTube(3f c1.97 s1.18 Rounded) Booster(3f c3.15 s1.57 Rounded) Booster(3f c3.15 s1.57 Rounded) | end 15.75 in
+             warn: 1 launch lug(s) on this body: one RASAero entry is a pair, so RAS counts 2
+             warn: freeform fins -> best-fit trapezoid (same root and span; tip 2.822 in, sweep 1.312 in): 13.4% of the fin area 
+             warn: 1 launch lug(s) on booster 'Booster stage': its one RASAero entry is a pair, so RAS counts 2
+             warn: deploys at the motor's ejection charge; written as apogee (RASAero has no ejection-delay event)
+             warn: 0.276 in launch lug: RAS gives it a lot more drag than OpenRocket, so expect a higher RAS CD
+             warn: 3 rounded-edge fins, 0.079 in thick: RAS charges blunt fin edges by their frontal area, a lot more drag than O
+             warn: 3 rounded-edge fins, 0.079 in thick: RAS charges blunt fin edges by their frontal area, a lot more drag than O
+             warn: 0.276 in launch lug: RAS gives it a lot more drag than OpenRocket, so expect a higher RAS CD
+             warn: 3 rounded-edge fins, 0.079 in thick: RAS charges blunt fin edges by their frontal area, a lot more drag than O
+
+== Tube fin rocket
+  OR warnings: Messages[Unsupported component 'Shock Cord', ignoring.,Unsupported component 'Engine Block', ignoring.,Unsupported component 'Tube Fin Set', ignoring.,Instance count of 'Launch Lug' not set to 2, defaulting to 2 and adjusting launch lug length accordingly.]
+  OR errors:   Messages[RASAero only supports apogee and altitude deployment events for parachute 'Parachute kit, plastic, 12 in., PN 85564', not 'First ejection charge of this stage']
+  OR aero         cd 1.781 cna 40.11 cp  19.50
+  OR export  RAS  cd 0.521 cna  2.00 cp   2.20   NoseCone[Tangent Ogive] BodyTube | end 22.72 in
+  or2ras     RAS  cd 0.638 cna 15.65 cp  18.14   NoseCone[Tangent Ogive] BodyTube(6f c3.00 s0.98 Square) | end 22.72 in
+             warn: tube fins -> 6 planar fins of the same size (chord 3.000, span 0.976 in = tube diameter, thickness = tube wall
+             warn: 1 launch lug(s) on this body: one RASAero entry is a pair, so RAS counts 2
+             warn: deploys at the motor's ejection charge; written as apogee (RASAero has no ejection-delay event)
+             warn: 0.173 in launch lug: RAS gives it a lot more drag than OpenRocket, so expect a higher RAS CD
+
+== Two stage high power rocket
+  OR warnings: Messages[Unsupported component 'Tube Coupler', ignoring.,Unsupported component 'Centering Ring', ignoring.,Unsupported component 'Inner Tube', ignoring.,<html>Stage Sustainer has no motor. <br>&nbsp --> When adding a motor in RASAero, don't forget to update the stage mass and CG.</html>]
+  OR errors:   Messages[RASAero only supports apogee and altitude deployment events for parachute 'Sustainer Main', not 'First ejection charge of this stage',RASAero only supports apogee and altitude deployment events for parachute 'Sustainer Drogue', not 'First ejection charge of this stage']
+  OR aero         cd 0.895 cna 29.30 cp  60.57
+  OR export  RAS  cd 0.514 cna 14.51 cp  45.27   NoseCone[Tangent Ogive] BodyTube BodyTube BodyTube BodyTube BodyTube(3f c5.75 s6.00 Square) Booster(3f c5.75 s6.50 Square) | end 55.75 in
+  or2ras     RAS  cd 0.514 cna 14.51 cp  45.27   NoseCone[Tangent Ogive] BodyTube BodyTube BodyTube BodyTube BodyTube(3f c5.75 s6.00 Square) Booster(3f c5.75 s6.50 Square) | end 55.75 in
+             warn: 0.382 x 0.382 in rail guide: RAS gives it a lot more drag than OpenRocket, so expect a higher RAS CD
+             warn: 0.382 x 0.382 in rail guide: RAS gives it a lot more drag than OpenRocket, so expect a higher RAS CD
+
+== AIRMAIL
+  OR warnings: Messages[Unsupported component 'Tube Coupler', ignoring.,Unsupported component 'Mass Component', ignoring.,Unsupported component 'Bulkhead', ignoring.,<html>Stage Sustainer has no motor. <br>&nbsp --> When adding a motor in RASAero, don't forget to update the stage mass and CG.</html>]
+  OR errors:   Messages[]
+  OR aero         cd 0.431 cna 12.10 cp 128.84
+  OR export  RAS  cd 0.396 cna 11.64 cp 129.66   NoseCone[Von Karman Ogive] BodyTube BodyTube BodyTube BodyTube(4f c16.00 s6.70 Subsonic NACA) BoatTail | end 169.18 in
+  or2ras     RAS  cd 0.377 cna 11.11 cp 129.59   NoseCone[Von Karman Ogive] BodyTube FinCan(4f c16.00 s6.70 Subsonic NACA) Transition BodyTube BoatTail | end 169.18 in
+             warn: FinCan flat front face written as a 15 deg cone shoulder (0.29 in, cut from the tube in front); RAS has no fla
+             warn: airfoil fins -> Subsonic NACA
+             warn: step 6.154 -> 6.000 in replaced by a 0.29 in conical ramp; the ramp adds CNa -0.10 at the step that OpenRocket
+             warn: surface -> Sheet Metal (effective OpenRocket ks 3.8 um)
+             warn: altitude parachute with no apogee device: every RAS manual recovery sequence (p.63) pairs Event 2 with Event 1
+
+== Nimitz
+  OR warnings: Messages[Unsupported component 'Tube Coupler', ignoring.,Unsupported component 'Mass Component', ignoring.,Could not find RASAero motor for 'M3464LB',<html>Stage Sustainer Stage has no motor. <br>&nbsp --> When adding a motor in RASAero, don't forget to update the stage mass and CG.</html>]
+  OR errors:   Messages[When the first component of stage 'Booster Stage' is a transition, the second one must be a body tube.]
+  OR aero         cd 0.575 cna 26.14 cp  79.68
+  OR export  RAS  cd 0.370 cna 12.88 cp  38.43   NoseCone[Tangent Ogive] BodyTube BodyTube BodyTube Transition BodyTube BodyTube(4f c5.00 s2.50 Subsonic NACA) | end 45.82 in
+  or2ras     RAS  cd 0.383 cna 12.88 cp  38.43   NoseCone[Tangent Ogive] BodyTube BodyTube BodyTube Transition BodyTube(4f c5.00 s2.50 Subsonic NACA) BodyTube Booster(4f c8.00 s4.75 Subsonic NACA) | end 45.82 in
+             warn: on a bodytube in OpenRocket; RASAero only takes it on a tube, moved to 'Sustainer Fin Can 1' (same axial posit
+             warn: airfoil fins -> Subsonic NACA
+             warn: 2.985 in tube in booster stage 'Booster Stage' written at the Booster's 3.095 in (a RAS Booster has one diamet
+             warn: airfoil fins -> Subsonic NACA
+
+== SOL_4_30
+  OR warnings: Messages[Unsupported component 'Tube Coupler', ignoring.,Unsupported component 'Shock Cord', ignoring.,Unsupported component 'Mass Component', ignoring.,Unsupported component 'Bulkhead', ignoring.,<html>Stage Sustainer has no motor. <br>&nbsp --> When adding a motor in RASAero, don't forget to update the stage mass and CG.</html>]
+  OR errors:   Messages[RASAero only supports Haack nose cones with shape parameter 0 or 0.33, not 0.33]
+  OR aero         cd 0.503 cna 14.45 cp 164.43
+  OR export  RAS  RAS-ERROR RASAero: Attempted to divide by zero.   BodyTube BodyTube BodyTube BodyTube BodyTube BodyTube BodyTube BodyTube(4f c15.00 s7.50 Rounded) BoatTail | end 204.69 in
+  or2ras     RAS  cd 0.482 cna 13.62 cp 165.73   NoseCone[LV-Haack] BodyTube FinCan(4f c15.00 s7.50 Rounded) Transition BodyTube BoatTail | end 204.69 in
+             warn: FinCan flat front face written as a 15 deg cone shoulder (0.10 in, cut from the tube in front); RAS has no fla
+             warn: step 6.055 -> 6.000 in replaced by a 0.10 in conical ramp; the ramp adds CNa -0.04 at the step that OpenRocket
+             warn: surface -> Smooth Paint (effective OpenRocket ks 5.7 um)
+
+== Lumina
+  OR warnings: Messages[Unsupported component 'Tube Coupler', ignoring.,Unsupported component 'Shock Cord', ignoring.,Unsupported component 'Mass Component', ignoring.,<html>Stage Sustainer has no motor. <br>&nbsp --> When adding a motor in RASAero, don't forget to update the stage mass and CG.</html>]
+  OR errors:   Messages[RASAero only supports apogee and altitude deployment events for parachute 'main', not 'First ejection charge of this stage',RASAero only supports apogee and altitude deployment events for parachute 'drogue', not 'First ejection charge of this stage']
+  OR aero         cd 0.436 cna 13.49 cp 120.82
+  OR export  RAS  cd 0.447 cna 12.94 cp 121.60   NoseCone[Von Karman Ogive] BodyTube BodyTube BodyTube(4f c13.00 s6.00 Subsonic NACA) BodyTube BoatTail | end 158.68 in
+  or2ras     RAS  cd 0.444 cna 12.94 cp 121.60   NoseCone[Von Karman Ogive] BodyTube BodyTube BodyTube(4f c13.00 s6.00 Subsonic NACA) BodyTube BoatTail | end 158.68 in
+             warn: airfoil fins -> Subsonic NACA
+             warn: surface -> Sheet Metal (effective OpenRocket ks 4.1 um)
+             warn: deploys at the motor's ejection charge; written as apogee (RASAero has no ejection-delay event)
+             warn: second apogee parachute not written: RASAero has one apogee and one altitude device
+
+== Invictus_RSE
+  OR warnings: Messages[Unsupported component 'Tube Coupler', ignoring.,Unsupported component 'Shock Cord', ignoring.,Unsupported component 'Mass Component', ignoring.,Unsupported component 'Bulkhead', ignoring.,<html>Stage Sustainer has no motor. <br>&nbsp --> When adding a motor in RASAero, don't forget to update the stage mass and CG.</html>]
+  OR errors:   Messages[RASAero only supports Haack nose cones with shape parameter 0 or 0.33, not 0.33]
+  OR aero         cd 0.503 cna 14.45 cp 164.43
+  OR export  RAS  RAS-ERROR RASAero: Attempted to divide by zero.   BodyTube BodyTube BodyTube BodyTube BodyTube BodyTube BodyTube BodyTube(4f c15.00 s7.50 Rounded) BoatTail | end 204.69 in
+  or2ras     RAS  cd 0.482 cna 13.62 cp 165.73   NoseCone[LV-Haack] BodyTube FinCan(4f c15.00 s7.50 Rounded) Transition BodyTube BoatTail | end 204.69 in
+             warn: FinCan flat front face written as a 15 deg cone shoulder (0.10 in, cut from the tube in front); RAS has no fla
+             warn: step 6.055 -> 6.000 in replaced by a 0.10 in conical ramp; the ramp adds CNa -0.04 at the step that OpenRocket
+             warn: surface -> Smooth Paint (effective OpenRocket ks 5.7 um)
+             warn: weights from OpenRocket's simulation 'Simulation 1': Sustainer 158.68 lb / CG 132.01 in (marked outdated in Op
+

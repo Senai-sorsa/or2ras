@@ -1,0 +1,11 @@
+transition 4 -> 5.0                                  M0.3: CD=0.26973 CNa=5.5708 CP=41.010  M2.0: CD=0.33311 CNa=7.0231 CP=39.373
+transition 4 -> 4.01                                 M0.3: CD=0.32237 CNa=7.3457 CP=42.628  M2.0: CD=0.36367 CNa=8.5111 CP=41.053
+transition 4 -> 4.001                                M0.3: CD=0.32304 CNa=7.3677 CP=42.643  M2.0: CD=0.36444 CNa=8.5356 CP=41.059
+transition 4 -> 4.0005                               M0.3: CD=0.32308 CNa=7.3690 CP=42.644  M2.0: CD=0.36448 CNa=8.5369 CP=41.059
+transition 4 -> 4.0001                               M0.3: CD=0.32311 CNa=7.3699 CP=42.645  M2.0: CD=0.36451 CNa=8.5380 CP=41.059
+transition 4 -> 4.0                                  ERROR RASAero: Value was either too large or too small for a Decimal.
+transition 4 -> 3.9999                               M0.3: CD=0.32311 CNa=7.3701 CP=42.645  M2.0: CD=0.36451 CNa=8.5382 CP=41.059
+transition 4 -> 3.999                                M0.3: CD=0.32303 CNa=7.3690 CP=42.646  M2.0: CD=0.36443 CNa=8.5373 CP=41.059
+transition 4 -> 3.0                                  M0.3: CD=0.24710 CNa=6.2395 CP=44.242  M2.0: CD=0.27984 CNa=7.5902 CP=40.609
+transition right after nose 4 -> 5                   M0.3: CD=0.26018 CNa=5.5708 CP=33.307  M2.0: CD=0.32339 CNa=7.2991 CP=32.649
+transition right after nose 4 -> 4                   ERROR RASAero: Value was either too large or too small for a Decimal.
