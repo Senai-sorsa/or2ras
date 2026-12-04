@@ -64,14 +64,13 @@ class FinCanMixin:
         choices = [
             Choice(
                 "ramp",
-                f"insert a {STEP_RAMP_DEG:.0f} deg conical Transition ({ramp_length:.2f} in, taken from the tube)",
-                "closest outline: the real diameter everywhere except the short ramp (RAS has no flat face)",
+                f"A short {STEP_RAMP_DEG:.0f} deg cone ({ramp_length:.2f} in)",
+                "closest shape (RAS has no flat step)",
             ),
             Choice(
                 "ignore",
-                f"ignore the step (tube stays {front_diameter:.3f} in in RAS)",
-                f"the whole tube is {front_diameter:.3f} in instead of {diameter:.3f} in "
-                "(OpenRocket gives a bare step no lift, so its CP sits closer to this one)",
+                "Ignore the step",
+                f"tube stays {front_diameter:.3f} in; CP closer to OpenRocket's",
             ),
         ]
         # Geometry first: the ramp is always the closer outline
@@ -182,10 +181,8 @@ class FinCanMixin:
         added_cna = 2 * (diameter**2 - front_diameter**2) / self.dref**2
         shape = "bulge" if diameter > front_diameter else "neck"
         self.log.add("warn", source,
-                     f"step {front_diameter:.3f} -> {diameter:.3f} in replaced by a {ramp_length:.2f} in conical ramp; "
-                     f"the ramp adds CNa {added_cna:+.2f} at the step that OpenRocket does not count; "
-                     f"with the opposite step this {shape} moves RAS's CP away from OpenRocket's "
-                     "('ignore the step' keeps OpenRocket's CP)",
+                     f"{shape} step {front_diameter:.2f} -> {diameter:.2f} in became a {ramp_length:.2f} in cone "
+                     f"with {'lift' if added_cna > 0 else 'negative lift'} (none in OpenRocket)",
                      impact="drag+stability",
                      fix=f"re-run and pick 'ignore' or any ramp5-ramp45 at step:{piece.names[0]}")
         return [ramp] + self._tube_parts(rest, diameter)
@@ -263,16 +260,13 @@ class FinCanMixin:
                    for angle, why in angles]
         pick = self.ask("fincan-shoulder", piece.names[0],
                         f"'{piece.names[0]}': FinCan front face ({front_diameter:.3f} -> {diameter:.3f} in)",
-                        "OpenRocket's can has a flat forward face; a RASAero FinCan shoulder is always a cone, cut out "
-                        "of the tube in front (steeper than ~30 deg its supersonic drag becomes meaningless). "
-                        "The subsonic result does not depend on it.",
+                        "OpenRocket's can has a flat front; RAS's is a cone. Only supersonic drag depends on it.",
                         choices, choices[0].key,
                         # user 12-02: any angle (or the length it gives) from a dropdown, not just the two presets
                         cone)
         angle = float(pick.removeprefix("ramp"))
         shoulder_length = rise / math.tan(math.radians(angle))
         self.log.add("warn", "+".join(piece.names),
-                     f"FinCan flat front face written as a {angle:g} deg cone shoulder ({shoulder_length:.2f} in, "
-                     "cut from the tube in front); RAS has no flat face and its supersonic drag depends on this angle",
+                     f"FinCan's flat front became a {angle:g} deg cone shoulder ({shoulder_length:.2f} in)",
                      impact="drag", fix=f"re-run and pick ramp15, ramp30 or any ramp5-ramp45 at fincan-shoulder:{piece.names[0]}")
         return shoulder_length

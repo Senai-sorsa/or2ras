@@ -93,7 +93,7 @@ def test_fin_count_has_no_cna_resizing_choice():
 def test_valid_many_fins_note_ras_count_factor(n, note):
     r = conv(simple(trap(n=n)))
     assert r.design.parts[1].fin.count == n and "fin-count:Fins" not in decided(r)
-    assert any("lift than OpenRocket" in i.message for i in r.issues.issues) == note  # 5-6 less, 8 more
+    assert any("fin lift in RAS than OpenRocket" in i.message for i in r.issues.issues) == note  # 5-6 less, 8 more
 
 
 @pytest.mark.parametrize("s,note", [(0.025, "12% less"), (0.1, "4% less"), (0.2, None)])
@@ -101,7 +101,7 @@ def test_many_fins_note_follows_the_span(s, note):
     """audit M1: RAS's 5-8 fin factor is (1 + k/2) / (1 + k), k = r / (s + r) (probed 12-02); against OpenRocket's
     0.913 for 6 fins that is -12 % at s/R 0.5, -4 % at 2 and under 1 % at 4 (no note). It was a flat 0.875."""
     r = conv(simple(trap(n=6, s=s)))
-    got = [i.message for i in r.issues.issues if "lift than OpenRocket" in i.message]
+    got = [i.message for i in r.issues.issues if "fin lift in RAS than OpenRocket" in i.message]
     assert [note in m for m in got] == ([True] if note else [])
 
 
@@ -123,7 +123,7 @@ def test_freeform_fins_best_fit_outline():
     f = r.design.parts[1].fin
     assert f.chord == pytest.approx(0.2 / IN) and f.count == 3 and f.span == pytest.approx(0.1 / IN)
     assert f.location == pytest.approx(f.chord)
-    assert any("best-fit trapezoid" in m for m in msgs(r, "warn"))
+    assert any("freeform fins became a trapezoid" in m for m in msgs(r, "warn"))
     # Geometry first (11-29): only the fit is listed, no area/centroid-equivalent option; a typed tip is allowed
     assert decided(r)["fin-shape:FF"] == "fit"
     d = next(d for d in r.decisions if d.id == "fin-shape:FF")
@@ -146,7 +146,7 @@ def test_freeform_fins_take_a_typed_tip_chord():
         assert finsmod.mismatch(pts, finsmod.Trap(t.root, t.tip, t.span, t.sweep + dm)) > base
     wide = conv(simple(freeform(pts, n=3)), {"fin-shape:FF": "tip6"}).design.parts[1].fin
     assert wide.tip_chord == pytest.approx(6) and wide.sweep != pytest.approx(fit.sweep, abs=0.05)
-    assert any("trapezoid with the chosen tip chord" in m and "tip 1.500 in" in m for m in msgs(r, "warn"))
+    assert any("became your trapezoid" in m for m in msgs(r, "warn"))
     assert next(d for d in r.decisions if d.id == "fin-shape:FF").choice("tip1.5").label == "1.5 in, custom"
     for bad in ("tip-1", "tip99", "tipx"):
         with pytest.raises(DecisionError):
@@ -159,13 +159,13 @@ def test_trapezoid_drawn_as_freeform_converts_exactly():
     f = r.design.parts[1].fin
     assert (f.chord, f.tip_chord, f.span, f.sweep) == pytest.approx((0.15 / IN, 0.05 / IN, 0.08 / IN, 0.06 / IN),
                                                                     abs=1e-4)
-    assert any("0.0% of the fin area" in m for m in msgs(r, "warn"))
+    assert any("0.0% of the area differs" in m for m in msgs(r, "warn"))
 
 
 def test_freeform_that_no_trapezoid_fits_is_major():
     pts = [(0, 0), (0.0, 0.1), (0.02, 0.1), (0.02, 0.01), (0.15, 0.01), (0.15, 0)]  # L-shape: tall thin + flat strip
     r = conv(simple(freeform(pts, n=3)))
-    assert any("best-fit trapezoid" in m for m in msgs(r, "major"))
+    assert any("became a trapezoid" in m for m in msgs(r, "major"))
 
 
 def test_interleaved_valid_fin_sets_are_offered_combining():
@@ -226,7 +226,7 @@ def test_fins_off_their_tube_are_offered_sliding_onto_it(case, way):
     xml = doc(stage(body))
     r = conv(xml)
     d = next(d for d in r.decisions if d.id == "fin-onto-tube:X")
-    assert d.chosen == "asdrawn" and f" {way} " in d.choices[1].label and gui_violations(r.design)
+    assert d.chosen == "asdrawn" and d.choices[1].label.endswith(f" {way}") and gui_violations(r.design)
     r = conv(xml, {"fin-onto-tube:X": "shift"})
     assert not gui_violations(r.design)
     assert any("slid" in i.message and way in i.message for i in r.issues.issues)
@@ -234,7 +234,7 @@ def test_fins_off_their_tube_are_offered_sliding_onto_it(case, way):
         # the whole root goes onto the tube: with only the LE on it the root overhangs the flare and RAS's GUI locks
         # OK in the Fins dialog (GUI check 12-03, offtube_flare_shift)
         fin = next(p.fin for p in r.design.parts if p.fin is not None)
-        assert fin.location >= fin.chord - 1e-9 and "whole root" in d.choices[1].label
+        assert fin.location >= fin.chord - 1e-9 and "whole root" in d.choices[1].detail
     assert not any("-0.00" in i.message for i in r.issues.issues)  # 'fins start 0.00 in behind', not -0.00
     # fins already on their tube are not asked about
     assert "fin-onto-tube:F" not in decided(r)
@@ -515,7 +515,7 @@ def test_step_ramp_takes_a_typed_angle(pick, angle):
     assert sum(p.length for p in r.design.parts) == pytest.approx((0.3 + 1.1) / IN)  # length kept
     assert decided(r)["step:B"] == pick
     # the log says how to change it, like the FinCan shoulder's
-    assert any("ramp5-ramp45 at step:B" in i.fix for i in r.issues.issues if "conical ramp" in i.message)
+    assert any("ramp5-ramp45 at step:B" in i.fix for i in r.issues.issues if "in became a" in i.message)
     with pytest.raises(DecisionError):
         conv(xml, {"step:B": "ramp60"})
 
@@ -571,30 +571,31 @@ def test_odd_rail_button_count_warns():
     assert sum(p.rail_diameter > 0 for p in r.design.parts) == 2 and any("RAS counts 4" in m for m in msgs(r, "warn"))
 
 
-@pytest.mark.parametrize("R,level", [(0.004, "info"), (0.01, "warn")])
+@pytest.mark.parametrize("R,level", [(0.004, None), (0.01, "warn")])
 def test_lug_drag_note_scales_with_diameter_squared(R, level):
     r = conv(simple(trap() + lug(R=R)))
-    # level from dCD = 5.75 (d/Dref)^2 against 0.05; the number itself is not printed (user 11-30)
-    notes = [m for m in msgs(r, level) if "launch lug" in m and "more drag" in m]
-    assert len(notes) == 1 and "dCD" not in notes[0]
+    # level from dCD = 5.75 (d/Dref)^2 against 0.05; a small one is no note (user 12-03)
+    notes = [i for i in r.issues.issues if "launch lug" in i.message and "more drag" in i.message]
+    assert [i.level for i in notes] == ([level] if level else []) and all("dCD" not in i.message for i in notes)
 
 
 
-@pytest.mark.parametrize("D,H,level", [(0.006, 0.005, "info"), (0.01, 0.008, "warn")])
+@pytest.mark.parametrize("D,H,level", [(0.006, 0.005, None), (0.01, 0.008, "warn")])
 def test_rail_buttons_map_to_one_guide_entry(D, H, level):
     r = conv(simple(trap() + rail(D=D, H=H, n=2)))
     bt = r.design.parts[1]
     assert (bt.rail_diameter, bt.rail_height) == pytest.approx((D / IN, H / IN))  # one button's size (#2)
     assert any("2 rail guides -> 1 RAS entry" in m for m in msgs(r, "info"))
     # level from dCD = 6.73 d h / Dref^2 (unit-free) against 0.05
-    assert sum("more drag" in m and "rail guide" in m for m in msgs(r, level)) == 1
+    hits = [i.level for i in r.issues.issues if "more drag" in i.message and "rail guide" in i.message]
+    assert hits == ([level] if level else [])
 
 
 @pytest.mark.parametrize("guide,what,mach,level", [
-    (lug(R=0.004), "launch lug", None, "info"),  # dCD 5.75 x 0.0064 = 0.037 at M0.3
-    (lug(R=0.004), "launch lug", 0.9, "info"),  # the lug's K is flat to M0.9
+    (lug(R=0.004), "launch lug", None, None),  # dCD 5.75 x 0.0064 = 0.037 at M0.3: no note
+    (lug(R=0.004), "launch lug", 0.9, None),  # the lug's K is flat to M0.9
     (lug(R=0.004), "launch lug", 2.0, "warn"),  # ~8.7 supersonic: 0.055
-    (rail(D=0.01, H=0.006), "rail guide", None, "info"),  # 6.73 x 0.006 = 0.040 at M0.3
+    (rail(D=0.01, H=0.006), "rail guide", None, None),  # 6.73 x 0.006 = 0.040 at M0.3
     (rail(D=0.01, H=0.006), "rail guide", 0.9, "warn"),  # peaks 12.0 at M0.9: 0.072
     (rail(D=0.01, H=0.006), "rail guide", 3.0, "warn"),  # passed through M0.9 on the way up
 ])
@@ -603,7 +604,8 @@ def test_guide_drag_level_follows_the_flights_mach(guide, what, mach, level):
     sim = "" if mach is None else (f"<simulations><simulation><flightdata maxmach=\"{mach}\"/></simulation>"
                                    "</simulations>")
     r = conv(doc(stage(nose() + tube(children=trap() + guide)), sim=sim))
-    assert sum(what in m and "more drag" in m for m in msgs(r, level)) == 1
+    assert [i.level for i in r.issues.issues if what in i.message and "more drag" in i.message] == (
+        [level] if level else [])
 
 
 def test_rail_height_runs_to_the_screw_top():
@@ -626,7 +628,7 @@ def test_unlike_sets_at_one_station_combine():
     assert f.count == 3
     avg = lambda a, b: (a + 2 * b) / 3 / IN  # noqa: E731  1 vertical + 2 ventral
     assert (f.chord, f.tip_chord, f.span) == pytest.approx((avg(0.2, 0.12), avg(0.1, 0.04), avg(0.1, 0.07)))
-    assert any("per-fin average outline" in m for m in msgs(r, "warn"))
+    assert any("combined into 3 average fins" in m for m in msgs(r, "warn"))
 
 
 def test_unlike_sets_separate_keeps_each_shape():
@@ -671,7 +673,7 @@ def test_tube_fins_default_to_planar_fins_of_the_same_size():
     assert f.count == 6 and f.chord == pytest.approx(0.1 / IN) and f.tip_chord == pytest.approx(f.chord)
     assert f.span == pytest.approx(0.04 / IN) and f.thickness == pytest.approx(0.001 / IN)  # tube D, tube wall
     assert f.sweep == pytest.approx(0.0)
-    assert any("same size" in m and "tube interior" in m for m in msgs(r, "warn"))
+    assert any("tube fins became 6 flat fins" in m for m in msgs(r, "warn"))
 
 
 def test_tube_fins_have_no_lift_sized_standin():
@@ -760,7 +762,7 @@ def test_booster_tail_becomes_trailing_boattail():
     assert b.fin.location == pytest.approx(b.fin.chord)
     back = read_string(d.xml).parts[-1]
     assert back.boattail_length == pytest.approx(0.06 / IN, abs=1e-5) and back.rear_diameter == pytest.approx(0.07 / IN, abs=1e-5)
-    assert any("ignore them" in m and "ends at the tail" in m for m in msgs(d, "warn"))
+    assert any("aero ignores it" in m for m in msgs(d, "warn"))
     from or2ras.gui_rules import gui_edit_traps, gui_violations
     assert gui_violations(d.design) == [] and gui_edit_traps(d.design) == []
     r = conv(xml)
@@ -772,7 +774,7 @@ def test_booster_tail_becomes_trailing_boattail():
     assert b.fin.location == pytest.approx(b.fin.chord)  # measured from the cylinder's aft end, not the tail's
     assert read_string(r.xml).parts[-1].kind == "BoatTail"
     assert gui_violations(r.design) == [] and gui_edit_traps(r.design) == []  # G2
-    assert any("BoatTail part" in m and "Location skips" in m for m in msgs(r, "warn"))
+    assert any("own BoatTail part" in m and "Booster behind it" in m for m in msgs(r, "warn"))
 
 
 def test_booster_flare_becomes_trailing_transition():
@@ -922,7 +924,7 @@ def test_more_than_two_boosters():
     assert decided(b)["booster-fins:B1 + B2"] == "tube" and [p.kind for p in b.design.parts][-3:] == [
         "Booster", "Booster", "BodyTube"] and b.design.parts[-1].fin is not None
     k = conv(doc(*st), {"stages": "boosters", "booster-fins:B1 + B2": "drop"})
-    assert any("dropped: a RAS booster carries one fin set" in m for m in msgs(k, "major"))
+    assert any("dropped: a RAS booster has one fin set" in m for m in msgs(k, "major"))
     e = conv(doc(*st), {"stages": "merge"})
     end = lambda d: max(p.location + p.length + p.shoulder_length for p in d.parts)  # noqa: E731
     assert end(b.design) == pytest.approx(end(e.design))  # merging the lowest stages keeps the length
@@ -1030,10 +1032,10 @@ def test_sustainer_tail_before_booster_warns_stack_cp(R1, warned):
     sus = nose() + tube(L=0.6, children=trap(name="SF")) + transition(L=0.05, R0=0.05, R1=R1, name="Tail")
     r = conv(doc(stage(sus, "Sus"), stage(tube(L=0.4, name="BT", children=trap(name="BF")), "Boost")),
              {"stages": "boosters"})
-    hits = [i for i in r.issues.issues if "notch" in i.message]
+    hits = [i for i in r.issues.issues if "inside the booster" in i.message]
     assert bool(hits) == warned
     if warned:
-        assert hits[0].level == "warn" and "-0.72/rad" in hits[0].message  # 2*((0.04/0.05)^2 - 1)
+        assert hits[0].level == "warn" and hits[0].impact == "drag"
 
 
 def test_sustainer_tail_without_booster_no_notch_note():
@@ -1101,7 +1103,7 @@ def test_site_multilevel_wind_writes_ground_level_and_warns():
                        '<windlevel altitude="0" speed="4.4704" direction="0"/></wind><windmodeltype>MultiLevel</windmodeltype>'))
     assert r.design.site["WindSpeed"] == pytest.approx(10.0, abs=1e-3)  # ground level, not the 8 m/s average
     warn = " ".join(msgs(r, "warn"))
-    assert "2-level wind profile" in warn and "turbulence" in warn
+    assert "wind aloft" in warn and "ground's 10.0 mph" in warn and "gusts" in warn
 
 
 def test_site_crosswind_writes_headwind_part_only():
@@ -1213,11 +1215,11 @@ def test_elliptical_fins_best_fit_outline(cr, s):
     # closest outline (geometry-first), not an area/centroid equivalent: symmetric about mid-chord, area near pi/4
     assert f.sweep + f.tip_chord / 2 == pytest.approx(cr / 2 / IN, rel=0.02)
     assert (f.chord + f.tip_chord) / 2 * f.span == pytest.approx(math.pi / 4 * cr * s / IN ** 2, rel=0.08)
-    assert any("elliptical fins -> best-fit trapezoid" in m for m in msgs(r, "warn"))
+    assert any("elliptical fins became a trapezoid" in m for m in msgs(r, "warn"))
 
 
 @pytest.mark.parametrize("cs,t,level", [("rounded", 0.003, "warn"), ("square", 0.003, "warn"),
-                                        ("rounded", 0.0001, "info"), ("airfoil", 0.003, None)])
+                                        ("rounded", 0.0001, None), ("airfoil", 0.003, None)])
 def test_blunt_fin_edge_drag_note(cs, t, level):
     r = conv(doc(stage(nose(R=0.0125) + tube(R=0.0125, children=trap(n=3, t=t, s=0.03, cs=cs)))))
     notes = [i for i in r.issues.issues if "edge fins" in i.message]
@@ -1229,8 +1231,8 @@ def test_blunt_fin_edge_drag_note(cs, t, level):
     k = C.fin_edge_k(cs.capitalize(), x, 0.1 / 0.2, 0.2)  # fixture fin: root 0.2 m, tip 0.1 m
     assert k < C.fin_edge_k(cs.capitalize(), x)  # #39: a 0.2 m root chord reads lower than a short one
     frontal = 3 * t * 0.03 / (3.141592653589793 * 0.0125 ** 2)
-    assert len(notes) == 1 and notes[0].level == level and "frontal area" in notes[0].message
-    assert ("a lot more drag" in notes[0].message) == (frontal >= 0.25) == (level == "warn")
+    assert frontal >= 0.25  # only thick edges are noted (user 12-03)
+    assert len(notes) == 1 and notes[0].level == level and "much more drag" in notes[0].message
 
 
 @pytest.mark.parametrize("x,sq", [(0.5, 8.17), (1, 4.46), (2, 2.94), (4, 2.28), (8, 1.98)])
@@ -1267,9 +1269,9 @@ def test_fin_edge_note_uses_local_radius_and_reference_area():
     from or2ras.convert import _Converter as C
     r = conv(doc(stage(nose(R=0.04) + tube(R=0.04, L=0.3) + transition(0.05, 0.04, 0.02, name="Neck")
                        + tube(R=0.02, L=0.3, name="Aft", children=trap(n=3, cr=0.02, ct=0.01, s=0.04, sw=0.005, t=0.003)))))
-    note = next(i for i in r.issues.issues if "edge fins" in i.message)
+    notes = [i for i in r.issues.issues if "edge fins" in i.message]
     frontal = 3 * 0.003 * 0.04 / (math.pi * 0.04 ** 2)  # over Aref (the widest body), not the local section
-    assert frontal < 0.25 and note.level == "info"  # the number is not printed since user 11-30
+    assert frontal < 0.25 and not notes  # thin edges get no note (user 12-03)
     assert C.fin_edge_k("Square", 2.0) == pytest.approx(3.232, rel=0.01)  # RAS gave k 3.232 vs fit 3.245
 
 
@@ -1278,13 +1280,13 @@ def test_step_ramp_warns_about_lift_openrocket_leaves_out():
     neck = nose(R=0.03) + tube(R=0.03, L=0.4) + tube(R=0.025, L=0.3, name="Mid") + tube(
         R=0.03, L=0.3, name="Aft", children=trap(s=0.06, cr=0.08, ct=0.04))
     r = conv(doc(stage(neck)), {"step:Aft": "ramp"})  # recommended there: a FinCan (last fin set, +20 %)
-    w = [i for i in r.issues.issues if "conical ramp" in i.message]
+    w = [i for i in r.issues.issues if "in became a" in i.message and "cone" in i.message]
     assert [i.component for i in w] == ["Mid", "Aft"] and all(i.impact == "drag+stability" for i in w)
-    assert "CNa -0.61" in w[0].message and "CNa +0.61" in w[1].message and "neck" in w[0].message
+    assert "negative lift" in w[0].message and "with lift" in w[1].message and "neck" in w[0].message
     assert "OpenRocket" in next(d for d in r.decisions if d.id == "step:Mid").choice("ignore").detail
 
 
-@pytest.mark.parametrize("off,level,over", [(0.0, None, 0), (0.05, "info", 0.05), (0.25, "warn", 0)])
+@pytest.mark.parametrize("off,level,over", [(0.0, None, 0), (0.05, None, 0), (0.25, "warn", 0)])
 def test_fin_overhang_notes(off, level, over):
     r = conv(simple(trap(off=off)))
     notes = [i for i in r.issues.issues if "aft end" in i.message and "fins" in i.message]
@@ -1440,10 +1442,10 @@ def test_supersonic_fin_model_note(mach, fins, noted):
     sim = "" if mach is None else (f"<simulations><simulation><flightdata maxmach=\"{mach}\"/></simulation>"
                                    "</simulations>")
     r = conv(doc(stage(nose() + tube(children=trap() if fins else "")), sim=sim))
-    hit = [i for i in r.issues.issues if "Ackeret" in i.message]
+    hit = [i for i in r.issues.issues if "flies to Mach" in i.message]
     assert bool(hit) == noted
     if noted:
-        assert hit[0].level == "info" and f"M{mach:.2f}" in hit[0].message
+        assert hit[0].level == "info" and f"Mach {mach:.1f}" in hit[0].message
 
 
 @pytest.mark.parametrize("xml, needle", [
@@ -1561,8 +1563,7 @@ def test_narrower_booster_gets_a_shoulder_and_no_extra_length():
     assert b.kind == "Booster" and b.diameter == pytest.approx(0.08 / IN)
     assert b.shoulder_length == pytest.approx(1.0) and b.length == pytest.approx(0.5 / IN)
     assert b.location == pytest.approx(0.9 / IN)
-    # audit H1: the summary reports the shoulder as written (it said 0.00 in)
-    assert any("shoulder 1.00 in (adds no length, #42)" in m for m in msgs(r, "info"))
+    assert any("became RAS Booster 1" in m for m in msgs(r, "info"))
     assert [m for m in msgs(r, "major")] == [m for m in msgs(r, "major") if "narrower than the stage ahead" in m] != []
     lead = transition(L=0.05, R0=0.05, R1=0.04, name="Neck") + tube(L=0.45, R=0.04, name="BT", children=trap())
     r = conv(doc(stage(sus, "Sus"), stage(lead, "Boost")), {"stages": "boosters"})
@@ -1644,7 +1645,7 @@ def test_coupler_sticking_out_is_offered_as_a_fin_can():
     # The engineer can keep OpenRocket's view instead: no question for the step, and a warning
     r = conv(xml, {"sleeve:fin can": "inside"})
     assert "step:Body" not in decided(r) and [p.kind for p in r.design.parts][2] == "BoatTail"
-    assert any("sticks out" in m for m in msgs(r, "warn"))
+    assert any("left out, as OpenRocket does" in m for m in msgs(r, "warn"))
     # A coupler that fits inside ('auto' or smaller) is not asked about
     assert "sleeve:fin can" not in decided(conv(doc(stage(nose() + tube(children=_coupler(0.048))))))
 
@@ -1689,12 +1690,15 @@ def test_names_are_folded_to_one_line():
 @pytest.mark.parametrize("extra,level,needle", [
     ("<cant>1.0</cant>", "warn", "fin cant 1 deg dropped"),  # .ork stores degrees (examples: 1.0, -3.98)
     ("<cant>-3.981951543512645</cant>", "warn", "fin cant -3.98195 deg"),
-    ("<filletradius>0.005</filletradius>", "info", "aerodynamics ignore them too"),
+    ("<filletradius>0.005</filletradius>", None, None),  # OpenRocket's aero ignores fillets too: no note
 ])
 def test_cant_and_fillets_are_reported_not_written(extra, level, needle):
     plain = conv(doc(stage(nose() + tube(L=0.8, children=trap()))))
     r = conv(doc(stage(nose() + tube(L=0.8, children=trap(extra=extra)))))
-    assert any(needle in m for m in msgs(r, level))
+    if needle:
+        assert any(needle in m for m in msgs(r, level))
+    else:
+        assert len(r.issues.issues) == len(plain.issues.issues)
     assert r.xml == plain.xml  # RAS has no input for either: geometry unchanged
 
 
@@ -1873,7 +1877,7 @@ def test_booster_second_fin_set_on_trailing_tube():
     assert [p.kind for p in back][-2:] == ["Booster", "BodyTube"] and back[-1].fin is not None
     k = conv(xml, {"stages": "boosters", "booster-fins:B": "drop"})
     assert [p.kind for p in k.design.parts][-1] == "Booster" and k.design.parts[-1].length == pytest.approx(0.6 / IN)
-    assert any("dropped: a RAS booster carries one fin set (kept 'Aft')" in m for m in msgs(k, "major"))
+    assert any("dropped: a RAS booster has one fin set (kept 'Aft')" in m for m in msgs(k, "major"))
 
 
 def test_booster_overlapping_fin_sets_still_drop():
@@ -1882,7 +1886,7 @@ def test_booster_overlapping_fin_sets_still_drop():
     r = conv(doc(stage(nose() + tube(children=trap()), "Sust"), stage(tube(L=0.6, children=fins), "B")),
              {"stages": "boosters"})
     assert "booster-fins:B" not in decided(r) and r.design.parts[-1].kind == "Booster"
-    assert any("kept 'Aft'" in m and "one behind the other" in m for m in msgs(r, "major"))
+    assert any("kept 'Aft'" in m for m in msgs(r, "major"))
     # fuzz 11-29: a forward set reaching ahead of the booster's front would sit off the Booster (G5): drop instead
     fins = trap(name="Fwd", cr=0.1, off=-0.55) + trap(name="Aft", cr=0.2)
     r = conv(doc(stage(nose() + tube(children=trap()), "Sust"), stage(tube(L=0.6, children=fins), "B")),
@@ -2045,3 +2049,24 @@ def test_coupler_sticking_out_of_a_booster_tube_is_warned():
     r = conv(doc(sus, b))
     assert [m for m in msgs(r, "warn") if "sticks out of booster tube 'BTube'" in m]
     assert not [k for k in decided(r) if k.startswith("sleeve:")]
+
+
+@pytest.mark.parametrize("cond, needle", [
+    # AIRMAIL 12-03: a high site's station pressure left at 0 ft
+    ('<atmosphere model="extendedisa"><basetemperature>288.15</basetemperature>'
+     '<basepressure>91800</basepressure></atmosphere>', "27.11 inHg at 0 ft looks wrong"),
+    ('<launchaltitude>0</launchaltitude><atmosphere model="extendedisa"><basetemperature>288.15</basetemperature>'
+     '<basepressure>101325</basepressure></atmosphere>', "launch altitude is 0 ft"),
+    ('<launchaltitude>300</launchaltitude><atmosphere model="extendedisa"><basetemperature>288.15</basetemperature>'
+     '<basepressure>80000</basepressure></atmosphere>', "sea-level pressure"),
+])
+def test_odd_launch_site_warns_in_one_line(cond, needle):
+    r = conv(_site_doc(cond))
+    warns = [i.message for i in r.issues.issues if i.component == "launch site" and i.level == "warn"]
+    assert len(warns) == 1 and needle in warns[0] and len(warns[0]) <= 100, warns
+
+
+def test_normal_custom_site_does_not_warn():
+    r = conv(_site_doc('<launchaltitude>1400</launchaltitude><atmosphere model="extendedisa">'
+                       '<basetemperature>288.15</basetemperature><basepressure>85500</basepressure></atmosphere>'))
+    assert not any(i.component == "launch site" and i.level == "warn" for i in r.issues.issues)

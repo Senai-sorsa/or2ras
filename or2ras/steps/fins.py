@@ -85,7 +85,6 @@ class FinsMixin:
             if len(cluster) < 2 or total not in FIN_COUNTS:
                 result += cluster
                 continue
-            names = " + ".join(f"{g.count}x '{g.name}'" for g in cluster)
             le_x = min(g.le_x for g in cluster)
             # (fin count, outline, LE offset from le_x) of each set
             outlines = [(g.count, _closest_outline(g), g.le_x - le_x) for g in cluster]
@@ -107,20 +106,16 @@ class FinsMixin:
             average = finsmod.Trap(mean(lambda t, o: t.root), mean(lambda t, o: t.tip),
                                    mean(lambda t, o: t.span), mean(lambda t, o: t.sweep))
             choices = [
-                Choice("combine", f"one RAS set of {total} fins (root {_in(average.root):.3f}, span "
-                                  f"{_in(average.span):.3f}, tip {_in(average.tip):.3f} in)",
-                       "every dimension is the per-fin average of the real fins (the one shape closest to all "
-                       "of them); count unchanged"),
-                Choice("separate", "convert each set on its own",
-                       "each set keeps its shape but is rounded to 3-8 fins (adds fins) or dropped, one RAS part each"
-                       if not valid else
-                       "each set keeps its shape and count, one RAS part each: RAS adds no fin-to-fin interference "
-                       "between them, and the later part's Fins button is locked in the RAS GUI (it starts inside "
-                       "the first set's overhang)"),
+                Choice("combine", f"Combine into one set of {total} fins",
+                       f"the average fin: root {_in(average.root):.3f}, tip {_in(average.tip):.3f}, "
+                       f"span {_in(average.span):.3f} in"),
+                Choice("separate", "Keep each set on its own",
+                       "each set is rounded to 3-8 fins or dropped" if not valid else
+                       "real shapes; RAS's Fins button is locked on the second set"),
             ]
-            pick = self.ask("fin-combine", cluster[0].name, f"fin sets at one station: {names}",
-                            "RASAero needs 3-8 identical, evenly spaced fins per set; these sets share a station "
-                            "but differ in count or shape.", choices, "separate" if valid else "combine")
+            pick = self.ask("fin-combine", cluster[0].name, f"{len(cluster)} different fin sets at one spot",
+                            "RAS needs one set of 3-8 identical fins per part.",
+                            choices, "separate" if valid else "combine")
             # Combining is recommended because one set with the real total count
             # keeps every fin; "separate" has to add or drop fins to reach 3-8
             if pick == "separate":
@@ -132,9 +127,7 @@ class FinsMixin:
             comps = [comp for g in cluster for comp in g.comps]
             combined = _FinGroup(comps, total, le_x, average, thickness)
             self.log.add("warn", combined.name,
-                         f"{names} combined into one RAS set of {total} fins with the per-fin average outline "
-                         f"(root {_in(average.root):.3f}, tip {_in(average.tip):.3f}, span {_in(average.span):.3f}, "
-                         f"sweep {_in(average.sweep):.3f} in); real shapes, orientation and asymmetry lost",
+                         f"{len(cluster)} fin sets combined into {total} average fins (real shapes lost)",
                          impact="stability")
             result.append(combined)
         return result
@@ -167,16 +160,12 @@ class FinsMixin:
         # "same" is recommended because it keeps the real size of the tubes; any
         # fin resized to give the tubes' lift would be a different rocket
         span = 2 * tube_radius
-        choices = [Choice("same", f"{count} planar fins of the same size: chord {_in(length):.3f}, span "
-                                  f"{_in(span):.3f} (tube diameter), thickness {_in(wall):.3f} in (tube wall)",
-                           "geometry kept; a ring lifts about twice a flat fin of the same span, so RAS "
-                           "CNa will be lower than the real tubes'")]
+        choices = [Choice("same", f"{count} flat fins the size of the tubes",
+                          f"{_in(length):.3f} in long, {_in(span):.3f} in span; a flat fin lifts about half a tube")]
         if not required:
-            choices.append(Choice("drop", "Drop them", "the RAS file has NO tube-fin lift or drag (usually unstable)"))
-        pick = self.ask("tube-fins", comp.name,
-                        f"tube fins '{comp.name}' ({count} x D {_in(span):.3f} in, L {_in(length):.3f} in)",
-                        "RASAero has no tube fins. The closest geometry is a planar fin per tube with the same "
-                        "length and the tube's diameter as span; RASAero then sees a flat fin, not a ring.",
+            choices.append(Choice("drop", "Drop them", "no fins there in RAS (usually unstable)"))
+        pick = self.ask("tube-fins", comp.name, f"Tube fins '{comp.name}'",
+                        "RAS has no tube fins. Closest: one flat fin per tube, same length and diameter.",
                         choices, "same")
         if pick == "drop":
             self.log.add("major", comp.name, "tube fins dropped: RASAero has no tube fins", impact="drag+stability",
@@ -187,11 +176,8 @@ class FinsMixin:
         # finishes (effective_ks in settings.py). Only kept tubes count: dropped
         # ones are not in the RAS file (audit M12)
         self.wet.append((2 * count * 2 * math.pi * tube_radius * length, comp.roughness))
-        self.log.add("warn", comp.name,
-                     f"tube fins -> {count} planar fins of the same size (chord {_in(length):.3f}, span "
-                     f"{_in(span):.3f} in = tube diameter, thickness = tube wall {_in(wall):.3f} in); RAS treats "
-                     "them as flat fins: a ring's extra lift, the tube interior and half the wetted area are "
-                     "not modelled", impact="drag+stability")
+        self.log.add("warn", comp.name, f"tube fins became {count} flat fins: less lift and drag than tubes",
+                     impact="drag+stability")
         # A rectangle: root = tip = tube length, no sweep
         outline = finsmod.Trap(length, length, span, 0.0)
         return _FinGroup([comp], count, comp.x, outline, wall, required=required)
@@ -234,8 +220,8 @@ class FinsMixin:
         angles.sort()
         gaps = [(b - a) for a, b in zip(angles, angles[1:] + [angles[0] + 360.0])]
         if max(gaps) - min(gaps) > 1.0:
-            self.log.add("warn", group.name, f"fins not evenly spaced (gaps {', '.join(f'{x:.0f}' for x in gaps)} "
-                                             "deg); RASAero assumes even spacing", impact="stability")
+            self.log.add("warn", group.name, f"fins not evenly spaced ({', '.join(f'{x:.0f}' for x in gaps)} deg): "
+                                             "RAS spaces them evenly", impact="stability")
 
     def _record_fin_area(self, group: _FinGroup) -> None:
         """Add the real wetted area of a fin set that is written to RAS (both sides of every fin).
@@ -293,15 +279,10 @@ class FinsMixin:
         if abs(cant) > 1e-6:
             # Probed 11-28: 5 deg cant moves OpenRocket's CD +0.1 %, CNa/CP ~0;
             # what it drives is roll in flight
-            self.log.add("warn", name, f"fin cant {cant:g} deg dropped: RASAero has no cant or roll. OpenRocket's "
-                                       "static CD/CNa/CP barely change with it (5 deg: CD +0.1 %); the spin it gives "
-                                       "in an OpenRocket flight has no RAS counterpart", impact="minor")
-        if (comp.num("filletradius", 0.0) or 0.0) > 0:
-            # Probed 11-28: OpenRocket's CD/CNa/CP are identical with and without
-            # fillets (mass only)
-            self.log.add("info", name, "fin fillets not written: RASAero has no fillets, and OpenRocket's "
-                                       "aerodynamics ignore them too (mass only), so nothing aerodynamic is lost",
-                         impact="none")
+            self.log.add("warn", name, f"fin cant {cant:g} deg dropped: RAS has no roll (drag barely changes)",
+                         impact="minor")
+        # Fillets are not written and get no note: probed 11-28, OpenRocket's CD/CNa/CP are identical with and
+        # without them (mass only), so nothing aerodynamic is lost (user 12-03: only notes that matter)
         # A freeform outline's first point may sit behind the component's
         # station, so the root leading edge is shifted by that point's x
         le_x = group.le_x
@@ -332,18 +313,16 @@ class FinsMixin:
         if area > 0 and miss > 1e-3:
             outline, miss, shape = self._fin_shape(comp, kind, points, outline, miss)
         if area > 0:
-            message = (f"{kind} fins -> {shape}; tip {_in(outline.tip):.3f} in, "
-                       f"sweep {_in(outline.sweep):.3f} in): {miss:.1%} of the fin area lies outside one shape or "
-                       f"the other, area {outline.area / area - 1:+.1%}")
+            what = "your trapezoid" if shape.startswith("trapezoid with") else "a trapezoid"
+            message = f"{kind} fins became {what}: {miss:.1%} of the area differs"
         else:
-            message = f"{kind} fins -> best-fit trapezoid"
+            message = f"{kind} fins became a trapezoid"
         # Missing more than a quarter of the area is no longer the same fin:
         # flag it as major and tell the user what to do. Under 2 % it hardly
         # changes anything.
         fix = ""
         if miss > 0.25:
-            fix = ("no trapezoid comes close: check the RAS fin against the drawing, or split the fin into "
-                   "separate fin sets")
+            fix = "check the RAS fin against the drawing, or split it into fin sets"
         self.log.add("major" if miss > 0.25 else "warn", comp.name, message,
                      impact="drag+stability" if miss > 0.02 else "minor", fix=fix)
         return outline
@@ -357,12 +336,10 @@ class FinsMixin:
         area / centroid equivalent is offered (removed in the 11-29 geometry-first audit).
         """
         root_in = _in(fit.root)
-        pick = self.ask("fin-shape", comp.name, f"'{comp.name}': {kind} fins -> trapezoid",
-                        "RASAero has trapezoidal fins only, so the fin becomes a trapezoid on its own root chord and "
-                        "span; type a tip chord to set it yourself (the sweep is then fitted to the outline).",
-                        [Choice("fit", f"best-fit trapezoid: tip {_in(fit.tip):.3f} in, sweep {_in(fit.sweep):.3f} in "
-                                       f"({miss:.1%} of the area differs)",
-                                "closest outline: same root and span, tip and sweep chosen so the shapes overlap most")],
+        pick = self.ask("fin-shape", comp.name, f"'{comp.name}': {kind} fins become a trapezoid",
+                        "RAS has trapezoid fins only. Same root and span; pick the tip chord.",
+                        [Choice("fit", f"Closest trapezoid: tip {_in(fit.tip):.3f} in ({miss:.1%} of area differs)",
+                                "the shapes overlap the most")],
                         "fit",
                         Custom("Tip chord", "in", 0.0, round(2 * root_in, 3), "tip",
                                tuple(sorted({0.0, round(_in(fit.tip), 3), round(root_in / 2, 3), round(root_in, 3)}))))
@@ -389,9 +366,8 @@ class FinsMixin:
                 # RAS uses (1 + k/2) / (1 + k) x linear for 5-8 fins, k = r / (s + r) (0.875 at s = 2r),
                 # OR 0.948/0.913/0.854/0.81 (#24, audit M1)
                 self.log.add("info", group.name,
-                             f"{count} fins: RASAero gives the set {abs(k - 1):.0%} {'less' if k < 1 else 'more'} "
-                             "lift than OpenRocket (they count the fins' interference differently)",
-                             impact="stability")
+                             f"{count} fins: {abs(k - 1):.0%} {'less' if k < 1 else 'more'} fin lift in RAS than "
+                             "OpenRocket", impact="stability")
             return count
         # The closest count RAS allows: 1-2 fins become 3, 9 or more become 8.
         # cna_ratio is how much the set's normal force changes by doing so.
@@ -404,22 +380,19 @@ class FinsMixin:
         # since turning it into 3 fins would add lift the rocket does not have
         tiny = count == 1 and bool(valid_areas) and group.planform_area() < 0.10 * max(valid_areas)
         if count < 3:
-            model_note = " OpenRocket's CNa for 1-2 fins depends on the roll angle (0 to 2x the roll average)."
+            model_note = " OpenRocket's lift for 1-2 fins depends on roll."
         elif count > 8:
-            model_note = " OpenRocket gives more than 8 fins the CNa of 8."
+            model_note = " OpenRocket treats more than 8 fins as 8."
         else:
             model_note = ""
         choices = [Choice("nearest", f"{near} identical fins",
-                          f"keeps the fin shape; normal force x{cna_ratio:.2f} vs OpenRocket, "
-                          f"fin drag x{near / count:.2f}")]
+                          f"same fin shape; lift x{cna_ratio:.2f}, fin drag x{near / count:.2f}")]
         # A booster's only fin set cannot be dropped: RAS divides by zero
         # without it
         if not group.required:
-            choices.append(Choice("drop", "drop this fin set",
-                                  "only for a canopy / stub that adds no real lift: "
-                                  "dropping a canard moves the CP aft"))
+            choices.append(Choice("drop", "Drop this fin set", "only for a stub that adds no real lift"))
         pick = self.ask("fin-count", group.name, f"'{group.name}' has {count} fins",
-                        "RASAero's fin model only accepts 3 to 8 fins." + model_note,
+                        "RAS takes 3 to 8 fins." + model_note,
                         choices, "drop" if tiny and not group.required else "nearest")
         if pick == "drop":
             self.log.add("major", group.name, f"{count}-fin set dropped (RASAero needs 3-8)", impact="drag+stability")
@@ -447,11 +420,10 @@ class FinsMixin:
         # supersonic fins, so the max Mach is shown to help the user choose
         if section == "airfoil":
             max_mach = "unknown" if self.max_mach is None else f"{self.max_mach:.2f}"
-            choices = [Choice("Subsonic NACA", "Subsonic NACA",
-                              "rounded leading edge, like OpenRocket's airfoil section"),
-                       Choice("Biconvex", "Biconvex", "sharp-edged (a different shape; RAS's supersonic section)")]
-            pick = self.ask("fin-airfoil", comp.name, f"airfoil fins '{comp.name}' (max Mach {max_mach})",
-                            "OpenRocket's 'airfoil' is a generic rounded section; RASAero needs a named one.",
+            choices = [Choice("Subsonic NACA", "Subsonic NACA", "rounded front edge, like OpenRocket's"),
+                       Choice("Biconvex", "Biconvex", "sharp edges, for supersonic flight")]
+            pick = self.ask("fin-airfoil", comp.name, f"Airfoil for fins '{comp.name}' (max Mach {max_mach})",
+                            "OpenRocket's airfoil is generic; RAS needs a named one.",
                             choices, "Subsonic NACA")
             self.log.add("warn", comp.name, f"airfoil fins -> {pick}", impact="drag")
             return pick, 0.0
@@ -475,20 +447,15 @@ class FinsMixin:
             if not 1e-6 < over <= TINY_OVERHANG_IN or nxt.kind not in ("Transition", "FinCan", "Booster"):
                 continue
             # sources: guide §2.2.7; GUI check G4 (RAS_GEOMETRY_QUESTIONS)
-            choices = [Choice("keep", "Keep the overhang (exact)",
-                              "the fins cannot be re-saved from RAS's Edit dialog"),
-                       Choice("flush", "Snap the fins flush (non-recommended)",
-                              f"moves the fins {over:.4f} in forward so they can be edited in RAS's GUI")]
+            choices = [Choice("keep", "Keep them exact", "RAS's fin dialog can't save them"),
+                       Choice("flush", "Move them flush", f"{over:.4f} in forward, editable in RAS")]
             pick = self.ask("fin-overhang", prev.source,
-                            f"fins on '{prev.source}' overhang its aft end by {over:.4f} in "
-                            f"({over * 25.4:.2f} mm), right in front of a {nxt.kind}",
-                            "RASAero opens and runs the file, but its Edit dialog for these fins keeps OK disabled "
-                            "while any overhang sits in front of a Transition / FinCan / Booster.",
+                            f"Fins on '{prev.source}' stick out {over:.4f} in past its end",
+                            f"RAS runs it, but its fin dialog won't save fins that overhang a {nxt.kind}.",
                             choices, "keep")
             if pick == "flush":
                 f.location = f.chord
-                self.log.add("warn", prev.source, f"fins moved {over:.4f} in forward to sit flush with the aft end "
-                                                  "so they can be edited in RAS's GUI", impact="minor")
+                self.log.add("warn", prev.source, f"fins moved {over:.4f} in forward (flush)", impact="minor")
 
     def _front_edge_fins(self, parts: list) -> None:
         """Fins whose root leading edge sits exactly on the front end of their BodyTube or BoatTail.
@@ -503,14 +470,11 @@ class FinsMixin:
             on_front = f is not None and round(f.location, 4) >= round(p.length, 4)
             if p.kind not in ("BodyTube", "BoatTail") or not on_front or f.location > p.length + 1e-3:
                 continue
-            choices = [Choice("nudge", f"Move the leading edge {RAS_STEP_IN} in aft (RAS's 4-decimal step)",
-                              "the tube's Edit dialog can then be saved in RAS"),
-                       Choice("keep", "Keep the leading edge on the tube's front end (exact)",
-                              "RAS greys Save in this tube's Edit dialog")]
+            choices = [Choice("nudge", f"Move them {RAS_STEP_IN} in aft", "RAS can then save the tube"),
+                       Choice("keep", "Keep them exact", "RAS can't save this tube's dialog")]
             pick = self.ask("fin-front-edge", p.source,
-                            f"fins on '{p.source}' start exactly at the front end of their RAS tube",
-                            "RASAero's GUI greys Save in a body tube's Edit dialog while the fins' distance from "
-                            "base equals the tube length.", choices, "nudge")
+                            f"Fins on '{p.source}' start right at the tube's front end",
+                            "RAS won't save a tube whose fins start exactly at its front.", choices, "nudge")
             if pick != "nudge":
                 continue
             f.location = p.length - RAS_STEP_IN
@@ -518,6 +482,3 @@ class FinsMixin:
             if f.chord > f.location:
                 f.chord -= RAS_STEP_IN
                 f.sweep -= RAS_STEP_IN
-            self.log.add("info", p.source, f"fin leading edge moved {RAS_STEP_IN} in aft, off the tube's front end, "
-                                           "so RAS's GUI can save the tube (Save is greyed with the fins exactly "
-                                           "at the front)", impact="none")

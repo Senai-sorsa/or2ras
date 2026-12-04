@@ -65,12 +65,49 @@ def changed_box(sc: Scene) -> tuple[float, float, float, float] | None:
     return (min(xs), min(ys), max(xs), max(ys))
 
 
+def _edge(sc: Scene) -> list[tuple[tuple[float, float], tuple[float, float]]]:
+    """Segments of the body's upper edge: the top halves of the mirrored part outlines (_poly), not fins or guides."""
+    segs = []
+    for it in sc.items:
+        if isinstance(it, Poly) and len(it.pts) >= 4 and it.pts[-1] == (it.pts[0][0], -it.pts[0][1]):
+            top = it.pts[:len(it.pts) // 2]
+            segs += list(zip(top, top[1:]))
+    return segs
+
+
+def _radius(segs, x: float) -> float:
+    """The body's outer radius at x: the widest piece there (both sides of a step at a joint)."""
+    r = 0.0
+    for (xa, ya), (xb, yb) in segs:
+        if xa - 1e-9 <= x <= xb + 1e-9:
+            r = max(r, ya, yb) if xb - xa < 1e-9 else max(r, ya + (yb - ya) * (x - xa) / (xb - xa))
+    return r
+
+
 def diff_box(scenes: list[Scene]) -> tuple[float, float, float, float] | None:
-    """World box of the outline points not every scene shares: where the options differ (a 15 vs 30 deg shoulder
-    gives just the can's front). When they all agree, the highlighted parts' box; None if nothing is highlighted."""
+    """Upper-half world box of where the scenes' outlines first differ: the body's edge (a 15 vs 30 deg shoulder
+    gives just the can's front; where tubes are split does not count), else the fins and guides, else the
+    highlighted parts. None if nothing differs and nothing is highlighted."""
+    edges = [_edge(sc) for sc in scenes]
+    bps = sorted({round(x, 6) for e in edges for seg in e for x, _ in seg})
+    xs = [v for a, b in zip(bps, bps[1:]) for v in (a, (a + b) / 2)] + bps[-1:]  # breakpoints and midpoints
+    rs = [[_radius(e, x) for e in edges] for x in xs]
+    bad = [i for i, r in enumerate(rs) if max(r) - min(r) > 1e-4]
+    if len(scenes) > 1 and bad:
+        i0 = i1 = bad[0]  # the first run of differing samples, out to the samples around it
+        while i1 + 1 in bad:
+            i1 += 1
+        i0, i1 = max(i0 - 1, 0), min(i1 + 1, len(xs) - 1)
+        ys = [y for r in rs[i0:i1 + 1] for y in r]
+        return (xs[i0], min(ys), xs[i1], max(ys))
+
+    def joint(x: float, y: float) -> bool:
+        # a point on every outline's edge: where a tube is split, which does not change the drawing
+        return all(abs(_radius(e, x) - y) < 1e-4 for e in edges)
+
     def pts(sc: Scene, hl_only: bool) -> set[tuple[float, float]]:
         return {(round(x, 4), round(y, 4)) for it in sc.items if isinstance(it, (Line, Poly))
-                and (it.width == 2 or not hl_only) for x, y in it.pts}
+                and (it.width == 2 or not hl_only) for x, y in it.pts if y >= -1e-9 and (hl_only or not joint(x, y))}
 
     every = [pts(sc, False) for sc in scenes]
     differ = set().union(*every) - set.intersection(*every) if every else set()
@@ -80,6 +117,15 @@ def diff_box(scenes: list[Scene]) -> tuple[float, float, float, float] | None:
         return None
     xs, ys = zip(*differ)
     return (min(xs), min(ys), max(xs), max(ys))
+
+
+def close_up(box: tuple[float, float, float, float], size: float) -> tuple[float, float, float, float]:
+    """box grown about its centre to at least size x size: a 0.15 in ramp shows with a bit of the parts around it
+    (user 12-04: a ramp barely showed when the view held 8 diameters)."""
+    x0, y0, x1, y1 = box
+    hx, hy = max(x1 - x0, size) / 2, max(y1 - y0, size) / 2
+    cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+    return (cx - hx, cy - hy, cx + hx, cy + hy)
 
 
 def zoom(sc: Scene, box: tuple[float, float, float, float], pad: float = 0.3) -> Scene:

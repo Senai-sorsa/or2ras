@@ -20,7 +20,11 @@ from ..decisions import Choice, Decision
 from ..finish import BY_NAME, effective_ks, ranked_surfaces
 from ..gui_rules import base_diameters
 from ..ork import INNER_TAGS, _num
-from .common import IN, RAS_SMOOTH_KS_IN, ConversionError, _d
+from .common import IN, RAS_SMOOTH_KS_IN, ConversionError
+
+
+# OpenRocket deploy events in plain words
+_EVENTS = {"lowerstageseparation": "stage separation", "burnout": "motor burnout", "launch": "launch", "upperignition": "upper stage ignition"}
 
 
 class SettingsMixin:
@@ -61,26 +65,16 @@ class SettingsMixin:
             "surface",
             "",
             f"Surface finish (OpenRocket: {', '.join(finishes)})",
-            "RASAero II has one finish for the whole rocket. The recommended one is closest "
-            f"to your parts' average roughness ({ks * 1e6:.1f} um).",
+            f"RAS has one finish for the whole rocket. Recommended: the closest to yours ({ks * 1e6:.1f} um).",
             choices,
             ranked[0][0],
         )
-        # A warning when the pick is not the closest finish, or when several
-        # OpenRocket finishes had to share one RAS finish
-        if pick != ranked[0][0] or len(finishes) > 1:
-            self.log.add(
-                "warn",
-                "surface",
-                f"surface -> {pick} (effective OpenRocket ks {ks * 1e6:.1f} um)",
-                impact="drag",
-            )
-        else:
-            self.log.add(
-                "info",
-                "surface",
-                f"surface -> {pick} (effective OpenRocket ks {ks * 1e6:.1f} um)",
-            )
+        # A warning when the pick is not the closest finish, or when several OpenRocket finishes share one RAS
+        # finish; a single finish matched as recommended needs no note (user 12-03: fewer notes)
+        if pick != ranked[0][0]:
+            self.log.add("warn", "surface", f"finish {pick} is not the closest to OpenRocket's", impact="drag")
+        elif len(finishes) > 1:
+            self.log.add("warn", "surface", f"{len(finishes)} OpenRocket finishes became one: {pick}", impact="drag")
         return pick
 
     def _nozzles(self, design: RasDesign, stages) -> None:
@@ -96,12 +90,9 @@ class SettingsMixin:
         slots = ("sustainer", "booster1", "booster2")
         unknown = []
         for k, base in enumerate(base_diameters(design)):
-            # The stage's motor mount inside diameter (the motor's size), as a hint only.
-            # An inner tube keeps its size as outerradius, a body tube as radius
+            # the stage's motor mounts (for the OpenRocket 26.11 nozzle and the cluster note)
             group = stages[k] if k < len(stages) else []
             mounts = [c for st in group for c in st.all() if c.el.find("motormount") is not None]
-            mount = max((_d((c.num("outerradius", 0.0) or c.num("radius", 0.0) or c.aft_r) - c.num("thickness", 0.0))
-                         for c in mounts), default=0.0)
             name = f"booster {k}" if k else "sustainer"
             given = self._or_nozzle(mounts)
             self._cluster_note(mounts, name)
@@ -114,13 +105,12 @@ class SettingsMixin:
                 self.ids("nozzle", slots[k]),
                 # RAS uses it for power-on base drag and the thrust gain with altitude (manual p.75)
                 f"{name.capitalize()} nozzle exit diameter",
-                "Not in the .ork (OpenRocket keeps it with the motor). It is smaller than the motor"
-                + (f" (mount inside {mount:.3f} in)" if mount > 0 else f" (base {base:.3f} in)")
-                + ". Leave it unknown to enter it later in RAS."
+                # 12-03: the mount size next to the base limit read as a contradiction; say only the limit
+                f"Not saved in the .ork. Type it (it must fit the {base:.3g} in base), or leave it unknown "
+                "and set it in RAS."
                 if given is None else
                 # OpenRocket 26.11 saves the motor's nozzle exit; a cluster is one exit of the same total area
-                f"OpenRocket's motor configuration gives {given:.3f} in (all of the stage's motors as one exit "
-                "of the same area).",
+                f"OpenRocket's motor setup gives {given:.3f} in.",
                 [Choice("unknown", "Unknown (written as 0)", "")],
                 "unknown",
             )
@@ -136,11 +126,10 @@ class SettingsMixin:
             self.log.add(
                 "warn",
                 "nozzle",
-                f"{', '.join(unknown)} nozzle exit diameter unknown (OpenRocket keeps it in the motor "
-                "file); written as 0",
+                f"{', '.join(unknown)} nozzle exit diameter unknown: written as 0",
                 impact="drag",
                 # Manual p.75 is the source; the page number stays here, not in the user's log (plan 11-30 E)
-                fix="Enter it in RAS: it sets the power-on base drag and the thrust gain with altitude.",
+                fix="Enter it in RAS (it changes power-on drag).",
             )
 
     def _cluster_note(self, mounts, name: str) -> None:
@@ -205,8 +194,7 @@ class SettingsMixin:
             "simulation",
             "",
             f"Which of OpenRocket's {len(sims)} simulations goes to RAS's Flight Simulation?",
-            "RAS holds one launch site and one set of flight weights. Only RAS's flight sim uses them: the aero "
-            "is the same whichever is picked.",
+            "RAS keeps one launch site and one set of weights. They only change RAS's flight sim, not the aero.",
             choices,
             choices[0].key,
         )
@@ -261,18 +249,15 @@ class SettingsMixin:
             head = speed * math.cos(delta)
             if abs(speed * math.sin(delta)) > 0.05:
                 lost.append(
-                    f"the {abs(speed * math.sin(delta)) * 2.236936:.1f} mph crosswind (OpenRocket's wind is "
-                    f"{math.degrees(delta) % 360:.0f} deg off the rod's tilt; only its headwind part is written)"
+                    f"the {abs(speed * math.sin(delta)) * 2.236936:.1f} mph crosswind (only the headwind is written)"
                 )
         site["WindSpeed"] = head * 2.236936
         if s.get("multilevel"):
             lost.append(
-                f"OpenRocket's {s['multilevel']:.0f}-level wind profile (ground {speed * 2.236936:.1f} mph up to "
-                f"{s['wind_max'] * 2.236936:.1f} mph by {s['wind_top_alt'] / 0.3048:,.0f} ft): RAS takes one speed, "
-                "so the ground level is written (the wind that matters most on and just off the rail)"
+                f"wind aloft up to {s['wind_max'] * 2.236936:.1f} mph (ground's {speed * 2.236936:.1f} mph used)"
             )
         if speed and s.get("windturbulence", 0.0) > 0:
-            lost.append(f"wind turbulence ({s['windturbulence'] * 100:.0f}% intensity): RAS's wind is steady")
+            lost.append(f"{s['windturbulence'] * 100:.0f}% gusts")
         # manual p.61: RAS's Temperature is the launch site's; OpenRocket's ISA puts 59 F at sea level, -6.5 K/km
         # (6.5 K/km = 3.566e-3 F/ft)
         site["Temperature"] = 59.0 - 3.56616e-3 * site["Altitude"]
@@ -289,25 +274,44 @@ class SettingsMixin:
                 site["Pressure"] = s["launchpressure"] / 3386.389 / ratio
         # The site only feeds RAS's flight sim, never the aero (RAS_QUESTIONS #23), so it is logged, not asked
         if self.rk.sims:
+            w = site["WindSpeed"]
+            wind = f"{w:.1f} mph headwind" if w >= 0 else f"{-w:.1f} mph tailwind"
             self.log.add(
                 "info",
                 "launch site",
-                f"from OpenRocket's simulation '{self.sim_name}': altitude {site['Altitude']:.0f} ft, "
-                f"rod {site['RodLength']:.1f}"
-                f" ft at {site['RodAngle']:.1f} deg, wind {site['WindSpeed']:.1f} mph (+ = headwind), "
-                f"{site['Temperature']:.1f} F" + (", standard pressure" if not site["Pressure"] else
-                                                   f", {site['Pressure']:.2f} inHg sea-level equivalent"),
+                # 12-04: one short line; a vertical rod and standard pressure go unsaid
+                f"'{self.sim_name}': {site['Altitude']:.0f} ft, {site['RodLength']:.1f} ft rod"
+                + (f" at {site['RodAngle']:.1f} deg" if site["RodAngle"] else "")
+                + f", {wind}, {site['Temperature']:.0f} F"
+                + (f", {site['Pressure']:.2f} inHg at sea level" if site["Pressure"] else ""),
             )
+            self._site_checks(site, custom=not s.get("isa"))
         if lost:
             self.log.add(
                 "warn",
                 "launch site",
-                "not carried to RAS's Flight Simulation: " + "; ".join(lost),
+                "RAS's sim leaves out: " + "; ".join(lost),
                 impact="flight sim",
-                fix="Only RAS's flight sim is affected (aero is not). Check the Launch Site in RAS, or compare "
-                "with the matching OpenRocket simulation.",
+                fix="Aero is not affected. Check the Launch Site in RAS.",
             )
         return site
+
+    def _site_checks(self, site: dict[str, float], custom: bool) -> None:
+        """One-line warnings for a launch site that looks mistyped in OpenRocket (user 12-03): a sea-level pressure
+        outside normal weather, or a custom atmosphere left at 0 ft (often a high site's pressure with no altitude)."""
+        p, alt = site["Pressure"], site["Altitude"]
+        # normal sea-level weather is about 28.5-31 inHg (29.92 standard)
+        odd = p > 0 and not 28.5 <= p <= 31.0
+        if odd and custom and abs(alt) < 1:
+            self.log.add("warn", "launch site", f"{p:.2f} inHg at 0 ft looks wrong: set the site altitude in "
+                         "OpenRocket, or fix the pressure in RAS", impact="flight sim")
+            return
+        if odd:
+            self.log.add("warn", "launch site", f"sea-level pressure {p:.2f} inHg is unusual (normal is about "
+                         "29.92): check it in RAS", impact="flight sim")
+        if custom and abs(alt) < 1:
+            self.log.add("warn", "launch site", "launch altitude is 0 ft: check the site altitude in RAS",
+                         impact="flight sim")
 
     def _recovery(self) -> dict[str, str | float]:
         """Sustainer parachutes -> RAS's two devices, as OpenRocket's own RASAero exporter maps them: an apogee
@@ -336,8 +340,7 @@ class SettingsMixin:
                     self.log.add(
                         "info",
                         c.name,
-                        f"{c.tag} in booster stage '{st.name}' not written: RASAero "
-                        "simulates only the sustainer's descent",
+                        "left out: it is in a booster stage; RAS lands only the sustainer",
                     )
                     continue
                 if c.tag == "streamer":
@@ -357,8 +360,7 @@ class SettingsMixin:
                     self.log.add(
                         "warn",
                         c.name,
-                        f"parachute deploys at '{ev}', which RASAero cannot do (apogee or "
-                        "altitude only); not written",
+                        f"left out: RAS can't open it at {_EVENTS.get(ev, ev)}",
                         impact="descent",
                     )
                     continue
@@ -390,15 +392,13 @@ class SettingsMixin:
                 self.log.add(
                     "info",
                     c.name,
-                    f"parachute {dia:.1f} in, CD {cd:.2f}{' (OpenRocket auto)' if cd_txt == 'auto' else ''} "
-                    f"-> RAS recovery device {slot} at {what}",
+                    f"parachute {dia:.1f} in, CD {cd:.2f}: RAS device {slot} at {what}",
                 )
                 if ev == "ejection":
                     self.log.add(
                         "warn",
                         c.name,
-                        "deploys at the motor's ejection charge; written as apogee (RASAero "
-                        "has no ejection-delay event)",
+                        "opens at motor ejection: written as apogee",
                         impact="descent",
                     )
                 if delay > 0:
@@ -412,8 +412,8 @@ class SettingsMixin:
             self.log.add(
                 "warn",
                 "recovery",
-                "altitude parachute with no apogee device: every RAS manual recovery "
-                "sequence (p.63) pairs Event 2 with Event 1; check in the RAS GUI that it deploys",
+                # RAS manual p.63: every recovery sequence pairs Event 2 with Event 1
+                "altitude parachute with no apogee device: check in RAS that it opens",
                 impact="descent",
             )
         return rec
@@ -475,21 +475,21 @@ class SettingsMixin:
             self.log.add(
                 "warn" if old else "info",
                 "simulation",
-                f"weights from OpenRocket's simulation '{self.sim_name}': "
-                + ", ".join(got)
-                + (" (boosters: the whole stack they lift)" if nb else "")
-                + (" (marked outdated in OpenRocket: re-run it there)" if old else ""),
+                f"weights and CG from simulation '{self.sim_name}'"
+                + (" (outdated: re-run it in OpenRocket)" if old else ""),
             )
         if delays:
             self.log.add(
                 "info",
                 "simulation",
-                "staging delays from OpenRocket's simulation: " + "; ".join(delays),
+                "staging delays: " + "; ".join(delays),
             )
+        # user 12-03: a warning, not a note; RAS reads only its own motor list, never OpenRocket's or a .rse file
         self.log.add(
-            "info",
-            "simulation",
-            "engines left blank: pick them in RAS's Flight Simulation (RAS cannot read OpenRocket's motors)",
+            "warn",
+            "motor",
+            "motors are not converted (RAS can't use OpenRocket or .rse motors): pick them in RAS",
+            impact="flight sim",
         )
         if missing:
             self.log.add(
@@ -513,8 +513,7 @@ class SettingsMixin:
                 "turbulence",
                 "",
                 "RASAero 'Turbulence' setting",
-                "An analysis setting, not geometry. On treats the airflow over the "
-                "rocket as fully turbulent, as OpenRocket does.",
+                "Not geometry. On = fully turbulent flow, like OpenRocket.",
                 [
                     Choice("on", "On (fully turbulent)", "same as OpenRocket"),
                     Choice("off", "Off (laminar at first)", "lower friction drag"),
@@ -533,11 +532,10 @@ class SettingsMixin:
                 "modified-barrowman",
                 "",
                 "RASAero 'Modified Barrowman' setting",
-                "An analysis setting, not geometry. On adds the body's own lift below "
-                "Mach 1, so the CP moves aft. Off is standard Barrowman, as OpenRocket uses.",
+                "Not geometry. On adds the body's own lift (CP moves aft). Off matches OpenRocket.",
                 [
-                    Choice("on", "On (Modified Barrowman)", "includes body lift"),
-                    Choice("off", "Off (standard Barrowman)", "same as OpenRocket"),
+                    Choice("on", "On", "includes body lift"),
+                    Choice("off", "Off", "same as OpenRocket"),
                 ],
                 "on",
             )

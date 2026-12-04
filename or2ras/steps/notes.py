@@ -158,17 +158,15 @@ class NotesMixin:
                 frontal = f.count * f.thickness * f.span / (math.pi / 4 * dref**2)
                 # A quarter of Aref or more is enough to dominate the CD. RAS's own
                 # estimate (fin_edge_k * frontal) is not printed: RAS-internal detail (user 11-30)
-                thick = frontal >= 0.25
-                self.log.add(
-                    "warn" if thick else "info",
-                    p.source,
-                    f"{f.count} {f.airfoil.lower()}-edge fins, {f.thickness:.3f} in thick: RAS charges blunt "
-                    f"fin edges by their frontal area, {'a lot ' if thick else ''}more drag than OpenRocket "
-                    "(which charges more body friction instead); compare total CD only",
-                    impact="drag",
-                    fix="the real fin thickness and edge shape matter here: an airfoiled "
-                    "section (Biconvex / Subsonic NACA in RAS) removes most of it" if thick else "",
-                )
+                # thin ones are no note (user 12-03: only notes that matter)
+                if frontal >= 0.25:
+                    self.log.add(
+                        "warn",
+                        p.source,
+                        f"{f.count} thick {f.airfoil.lower()}-edge fins: much more drag in RAS than OpenRocket",
+                        impact="drag",
+                        fix="an airfoiled edge (Biconvex / Subsonic NACA in RAS) removes most of it",
+                    )
 
     def _overhang_note(self, part: RasPart, which: str) -> None:
         """probed 11-28: fins sliding aft past the end move the CP alike in both tools (CNa unchanged, even with the
@@ -187,17 +185,10 @@ class NotesMixin:
             self.log.add(
                 "warn",
                 part.source,
-                f"fins start {max(0.0, -f.location):.2f} in behind {which} aft end: both "
-                "OpenRocket and RASAero still count full body-mounted lift, which a detached fin does not have",
+                f"fins start {max(0.0, -f.location):.2f} in behind {which} aft end: both tools still count "
+                "them as body-mounted",
                 impact="stability",
                 fix="check the fin position in OpenRocket",
-            )
-        else:
-            self.log.add(
-                "info",
-                part.source,
-                f"fins overhang {which} aft end by {over:.2f} in (converted exactly: "
-                "both tools treat them as body-mounted)",
             )
 
     def _notch_note(self, tail: RasPart, dref: float) -> None:
@@ -211,30 +202,22 @@ class NotesMixin:
         # Only a narrowing tail leaves a notch
         if tail.rear_diameter >= fore - TOL_IN:
             return
-        # The tail's slender-body lift (negative for a narrowing cone)
-        dcna = 2 * ((tail.rear_diameter / dref) ** 2 - (fore / dref) ** 2)
         self.log.add(
             "warn",
             tail.source,
-            f"stack config: RAS nests this tail inside the booster; Booster Length includes the tail's "
-            f"{tail.length:.2f} in so the booster fins stay at OpenRocket's station. Both tools count the "
-            f"tail's lift (CNa {dcna:+.2f}/rad); RAS adds almost no notch drag. The sustainer config is "
-            "unaffected",
-            impact="stability",
+            # the booster is lengthened by the tail so its fins stay at OpenRocket's station; both tools count
+            # the tail's (negative) lift, so only the notch drag differs
+            "in the stack RAS puts this tail inside the booster and adds almost no drag for the step",
+            impact="drag",
         )
 
     def _drag_note(self, src: str, dcd: float, what: str, field: str, fix: str = "") -> None:
         """Note that RAS adds drag for a part; a dCD of 0.05 or more is a warning with a fix.
         The dCD itself is not printed (user 11-30: RAS-internal detail)."""
-        big = dcd >= 0.05
-        fix = fix or f"if the rocket flies without it (rail vs rod, removable), set {field} to 0 in RAS"
-        self.log.add(
-            "warn" if big else "info",
-            src,
-            f"{what}: RAS gives it {'a lot ' if big else ''}more drag than OpenRocket, so expect a higher RAS CD",
-            impact="drag",
-            fix=fix if big else "",
-        )
+        if dcd < 0.05:
+            return  # a small one is no note (user 12-03: only notes that matter)
+        self.log.add("warn", src, f"{what}: much more drag in RAS than OpenRocket", impact="drag",
+                     fix=fix or f"if it flies without it, set {field} to 0 in RAS")
 
     def _rocket_level_notes(self) -> None:
         """Log what applies to the whole rocket: dropped pods, the reference
@@ -247,18 +230,16 @@ class NotesMixin:
             log.add(
                 "major",
                 st.name,
-                f"{'pod set' if st.tag == 'podset' else 'parallel (side) booster'} dropped: "
-                "RASAero models one axisymmetric stack only",
+                f"{'pod set' if st.tag == 'podset' else 'side booster'} dropped: RAS has one body only",
                 impact="drag+stability",
-                fix="Add the pods' drag by hand (RASAero 'CD multiplier' / a ballast part) or analyse them "
-                "separately; their fins and bodies are NOT in the RAS file.",
+                fix="add their drag by hand in RAS, or analyse them separately",
             )
         if rk.reference_type not in ("maximum", ""):
             log.add(
                 "info",
                 "rocket",
-                f"OpenRocket reference is '{rk.reference_type}'; RASAero always uses the "
-                "maximum body diameter, so compare CDs only after rescaling to the same area",
+                f"OpenRocket's reference area is '{rk.reference_type}', RAS's the max diameter: rescale CDs to "
+                "compare",
             )
         # An inner part (usually the motor tube) sticking out behind the base is real outside geometry that
         # OpenRocket gives no aero, and RAS has no way to take it: a narrow tube behind the base would make RAS
@@ -270,8 +251,8 @@ class NotesMixin:
                 log.add(
                     "warn",
                     c.name,
-                    f"sticks out {_in(c.aft_x - bottom.aft_x):.3f} in behind the base: OpenRocket gives it no "
-                    "drag and RASAero has no part for it, so it is in neither file",
+                    f"sticks out {_in(c.aft_x - bottom.aft_x):.3f} in behind the base: left out (OpenRocket "
+                    "ignores it too)",
                     impact="drag",
                 )
         fins = any(c.tag in ("trapezoidfinset", "ellipticalfinset", "freeformfinset")
@@ -282,9 +263,7 @@ class NotesMixin:
                 "rocket",
                 # OpenRocket uses 2/beta (one surface's pressure coefficient), half of linear
                 # (Ackeret) theory; RAS is about 1.2x Ackeret with body carry-over
-                f"flight reaches M{self.max_mach:.2f}: above about Mach 1.5 RAS gives the fins about twice "
-                "OpenRocket's lift (OpenRocket uses half of Ackeret theory), so RAS's CP sits further aft. "
-                "A difference between the programs, not a conversion error",
+                f"flies to Mach {self.max_mach:.1f}: above Mach 1.5 RAS's CP is further aft (the programs differ)",
                 impact="stability",
             )
         # A CD override is not geometry, so RAS cannot take it (the base drag
@@ -296,8 +275,7 @@ class NotesMixin:
                     log.add(
                         "warn",
                         c.name,
-                        "OpenRocket CD override is not transferable: RASAero computes this "
-                        "part's drag from its geometry",
+                        "CD override not converted: RAS works drag out from the shape",
                         impact="drag",
-                        fix="If the override encodes test data, apply it in RASAero as a CD multiplier.",
+                        fix="apply it in RAS as a CD multiplier",
                     )

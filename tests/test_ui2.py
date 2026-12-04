@@ -54,7 +54,7 @@ def test_v2_walks_to_save_in_mm(tk_root, tmp_path, monkeypatch):
     seen = 0
     while app.page == "choice":
         d = app.pending.decision
-        assert " of about " in app.status.get()
+        assert app.status.get().startswith("Choice ") and " of about " not in app.status.get()
         if d.numeric:  # typed in mm, answered in inches (the .CDX1 unit)
             half = app.pending.limit / 2
             u, k = app.unit  # mm or cm: the unit alternates per question

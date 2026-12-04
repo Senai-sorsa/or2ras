@@ -75,7 +75,7 @@ def test_streamer_extra_chute_odd_event_and_never():
     r = conv(rocket(chute("A"), chute("B"), chute("S", tag="streamer"), chute("L", "lowerstageseparation"),
                     chute("N", "never")))
     w = " ".join(msgs(r, "warn"))
-    assert "second apogee" in w and "streamer" in w and "lowerstageseparation" in w
+    assert "second apogee" in w and "streamer" in w and "at stage separation" in w
     assert "'N'" not in w and "N" not in [i.component for i in r.issues.issues]
     assert r.design.recovery["DeviceType2"] == "None"
 

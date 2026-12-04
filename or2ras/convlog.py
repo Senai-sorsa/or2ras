@@ -55,13 +55,14 @@ def render_log(
             line += " (Booster parts attached: pick the full stack)"
         L.append(line)
     L.append("")
-    # The box: a text file has no yellow, so a ! border marks it. Inside, worst level first
-    boxed = [i for i in issues.issues if i.level in BOXED]
+    # user 12-03: each warning in its own box, worst first, like OpenRocket's warning list (a text file has no
+    # yellow or red, so the box's top edge names the level)
+    boxed = sorted((i for i in issues.issues if i.level in BOXED), key=lambda i: BOXED.index(i.level))
     if boxed:
-        bar = "!" * 110
-        L += [bar, f"!! DOES NOT TRANSFER AS DRAWN ({len(boxed)}) - read this before using RASAero's numbers", bar]
-        L += _issue_lines(issues, BOXED, "!! ")
-        L += [bar, ""]
+        L += [f"WARNINGS ({len(boxed)}) - read these before using RASAero's numbers"]
+        for i in boxed:
+            L += _box(i)
+        L.append("")
     if mapping:
         L += ["PART MAPPING (converted part <- source component)"]
         L += [f"  {i:>2}. {ras} <- {src}" for i, (ras, src) in enumerate(mapping, 1)]
@@ -94,6 +95,21 @@ def render_log(
     if notes:
         L += notes + [""]
     return "\n".join(L)
+
+
+BOX_W = 104  # inside width of a warning box
+TAG = {"error": "ERROR", "major": "MAJOR", "warn": "WARNING"}
+
+
+def _box(i) -> list[str]:
+    """One issue as an ASCII rectangle: level on the top edge, message (and fix) inside."""
+    line = f"{i.component}: {i.message}" + (f" [affects {i.impact}]" if i.impact != "none" else "")
+    body = textwrap.wrap(" ".join(line.split()), BOX_W, break_on_hyphens=False, break_long_words=False)
+    if i.fix:
+        body += textwrap.wrap(" ".join(f"fix: {i.fix}".split()), BOX_W - 2, initial_indent="  ",
+                              subsequent_indent="  ", break_on_hyphens=False, break_long_words=False)
+    top = f"+-- {TAG[i.level]} "
+    return [top + "-" * (BOX_W + 4 - len(top) - 1) + "+"] + [f"| {b:<{BOX_W}} |" for b in body]         + ["+" + "-" * (BOX_W + 2) + "+"]
 
 
 def _issue_lines(issues: IssueLog, levels: tuple[str, ...], pre: str) -> list[str]:

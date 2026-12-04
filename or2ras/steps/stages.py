@@ -60,8 +60,7 @@ class StagesMixin:
             self.log.add(
                 "info",
                 "stages",
-                "the top stage has no fins: in RASAero the sustainer alone is nose-only "
-                "and unstable (true after separation); analyse the full stack for the launch",
+                "the top stage has no fins: alone it is unstable in RAS (use the full stack for launch)",
             )
         # #61: RAS's engine runs any number of Boosters, but its GUI crashes opening a 3rd ("Index was outside the
         # bounds of the array", user 11-29) and the manual (p.32) allows two: a file RAS cannot open is not valid
@@ -73,12 +72,8 @@ class StagesMixin:
         # for RAS's flight sim; merging keeps the exact geometry but no staging
         rec = "merge" if reasons else "boosters"
         why = (
-            "RASAero has one sustainer plus at most 2 Booster parts, each a single tube with one fin set. "
-            + (
-                "Here: " + "; ".join(reasons) + "."
-                if reasons
-                else "All stages fit that model."
-            )
+            "RAS has a sustainer and up to 2 boosters, each one tube with one fin set."
+            + (" Here: " + "; ".join(reasons) + "." if reasons else "")
         )
         pick = self.ask(
             "stages",
@@ -89,13 +84,8 @@ class StagesMixin:
                 Choice(
                     "boosters",
                     "Sustainer + RAS Boosters" + (" (2 kept)" if len(st) > 3 else ""),
-                    "keeps staging "
-                    "for RASAero flight sims; each booster becomes one tube with its largest fin set"
-                    + (
-                        "; the lowest stages merge into booster 2"
-                        if len(st) > 3
-                        else ""
-                    ),
+                    "keeps staging for RAS's flight sim"
+                    + ("; the lowest stages merge into booster 2" if len(st) > 3 else ""),
                 ),
             ]) + [
                 Choice(
@@ -189,7 +179,7 @@ class StagesMixin:
             self.log.add(
                 "info",
                 hack.name,
-                "base-drag-hack cone dropped: not airframe geometry (a cone hanging from the base by its tip)",
+                "base-drag-hack cone dropped: not part of the airframe",
             )
         for c in body:
             self.wet.append((self._lateral_area(c), c.roughness))
@@ -225,20 +215,7 @@ class StagesMixin:
         self.log.add(
             "info",
             st.name,
-            # A narrower booster's shoulder is written but adds no length (#42),
-            # so it is reported as written, not as the sh taken off the length
-            f"stage -> RAS Booster {i}: shoulder {p.shoulder_length:.2f} in"
-            + (" (adds no length, #42)" if p.shoulder_length and not sh else "")
-            + f" + cylinder {p.length:.2f} in"
-            + "".join(f" + finned BodyTube {t.length:.2f} in" for t in tubes)
-            + (
-                f" + {tail_part.kind} {tail_part.length:.2f} in"
-                if tail_part
-                else f" + boattail fields {p.boattail_length:.2f} in"
-                if p.boattail_length
-                else ""
-            )
-            + "; analyse with the 'stack' configuration",
+            f"became RAS Booster {i} (analyse the stack)",
         )
         return [p] + tubes + ([tail_part] if tail_part else []), (
             tail_part.rear_diameter if tail_part else d
@@ -455,22 +432,11 @@ class StagesMixin:
         pick = self.ask(
             "booster-tail",
             st.name,
-            f"booster '{st.name}' ends in a boattail ({bt_len:.2f} in, "
-            f"{d:.3f} -> {rear:.3f} in)",
-            "A BoatTail part after the last Booster opens and edits "
-            "in RAS's GUI and its drag is modelled; the Booster's own boattail fields are "
-            "drawn but RAS's aerodynamics ignore them (base drag as a cylinder, rocket shorter).",
+            f"Booster '{st.name}' ends in a boattail ({d:.3f} -> {rear:.3f} in)",
+            "RAS's aero only sees it as its own BoatTail part.",
             [
-                Choice(
-                    "boattail-part",
-                    "BoatTail part after the booster",
-                    "exact tail, drag modelled (#19); GUI-checked (G2)",
-                ),
-                Choice(
-                    "booster-fields",
-                    "Booster boattail fields (non-recommended)",
-                    "drawn, but RAS's aero sees a cylinder ending at the tail's start (G8)",
-                ),
+                Choice("boattail-part", "Separate BoatTail part", "exact; RAS counts its drag"),
+                Choice("booster-fields", "The booster's boattail fields", "drawn, but RAS's aero ignores them"),
             ],
             "boattail-part",
         )
@@ -489,13 +455,11 @@ class StagesMixin:
         self.log.add(
             "warn",
             st.name,
-            f"booster boattail {bt_len:.2f} in to {rear:.3f} in "
+            "booster boattail "
             + (
-                "written as a BoatTail part after the last booster. "
-                "Do not add another Booster behind it in RAS: its Location skips a BoatTail"
+                "written as its own BoatTail part (don't add a Booster behind it in RAS)"
                 if pick == "boattail-part"
-                else "written in the Booster's boattail fields: RAS's "
-                "aerodynamics ignore them and the aero rocket ends at the tail's start"
+                else "in the Booster's fields: RAS's aero ignores it"
             ),
             impact="drag",
         )
@@ -628,14 +592,7 @@ class StagesMixin:
             self.log.add(
                 "major",
                 g.name,
-                f"dropped: a RAS booster carries one fin set (kept "
-                f"'{groups[0].name}')"
-                + (
-                    ""
-                    if fits
-                    else "; keeping it on a BodyTube after the booster needs "
-                    "the sets one behind the other, inside the stage"
-                ),
+                f"dropped: a RAS booster has one fin set (kept '{groups[0].name}')",
                 impact="drag+stability",
             )
         return groups[0]

@@ -16,7 +16,7 @@ def test_hack_dropped_by_default_with_or_without_cd_override():
         r = conv(doc(stage(nose() + tube() + hack(cd=cd))))
         assert decided(r)["cd-override:Hack"] == "drop"
         assert [p.kind for p in body(r)] == ["NoseCone", "BodyTube"]
-        assert any("not airframe geometry" in m for m in msgs(r, "info"))
+        assert any("not part of the airframe" in m for m in msgs(r, "info"))
 
 
 def test_keep_writes_the_cone_behind_a_neck():
@@ -55,6 +55,6 @@ def test_hack_on_the_last_booster_is_dropped_not_cylinder():
 
     r, b = booster(hack())
     assert decided(r)["cd-override:Hack"] == "drop"
-    assert any("not airframe geometry" in m for m in msgs(r, "info"))
+    assert any("not part of the airframe" in m for m in msgs(r, "info"))
     _, plain = booster("")
     assert abs(b.length - plain.length) < 1e-9 and b.fin.location == plain.fin.location

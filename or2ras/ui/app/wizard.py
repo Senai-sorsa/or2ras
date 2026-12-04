@@ -13,6 +13,7 @@ Every page is rebuilt from the Session, so Back is just "forget the last answer 
 
 from __future__ import annotations
 
+import dataclasses
 import math
 import re
 import tkinter as tk
@@ -24,9 +25,10 @@ from ... import cli
 from ...convert import ConversionError, ConversionResult
 from ...ork import OrkError
 from ..draw.backends import to_canvas
+from ..draw.scene import Poly
 from ..orview import or_scene
 from ..orview.side import FIN_TAGS, IN
-from ..rasview import diff_box, fin_dialog_scene, fin_fields, nose_dialog_scene, part_fields, ras_scene, zoom
+from ..rasview import close_up, diff_box, fin_dialog_scene, fin_fields, nose_dialog_scene, part_fields, ras_scene, zoom
 from .session import Pending, Session
 
 TITLE = "or2ras - OpenRocket to RASAero II"
@@ -129,6 +131,15 @@ def or_comps(rocket, parts, hl: set[int]) -> list:
             if any(a < x1 - 1e-6 and z > x0 + 1e-6 for a, z in spans):
                 out.extend(c.walk())
     return out
+
+
+def changed_parts(parts, others) -> set[int]:
+    """Indexes of `parts` that some other option does not have, the same part at the same place: what picking
+    this option really changes (12-03: the blue used to mark whole tubes the option left alone)."""
+    def sig(p):
+        return repr(dataclasses.replace(p, source=""))
+    alts = [{sig(q) for q in o} for o in others]
+    return {i for i, p in enumerate(parts) if any(sig(p) not in a for a in alts)}
 
 
 def target_parts(rocket, parts, decision_id: str) -> set[int]:
@@ -490,7 +501,8 @@ class App:
         now = self.choice_var.get()
         if now not in [c.key for c in d.choices]:
             self.choice_var.set("#custom")  # a typed value answered before Back
-        self.custom_var = tk.StringVar(value=now.removeprefix(cu.prefix))
+        first = f"{cu.presets[0]:g}" if cu.presets else ""
+        self.custom_var = tk.StringVar(value=now.removeprefix(cu.prefix) if cu.key(now) else first)
         self.length_var = tk.StringVar()
 
         length_of = cu.length  # the length the converter writes (a long tube or fins hold a shallow cone back)
@@ -560,21 +572,27 @@ class App:
         if d.numeric or not 2 <= len(keys) <= 6:
             box.pack_forget()
             return
-        rocket, fin_choice = self.session.rocket, d.id.startswith(FIN_IDS)
+        fin_choice = d.id.startswith(FIN_IDS)
+        for k in keys:
+            self._preview(k)  # all first: the blue of each compares it with the others
+        res_all = [self.previews[k] for k in keys if not isinstance(self.previews[k], str)]
+        if len(res_all) == len(keys) and all(r.design.parts == res_all[0].design.parts for r in res_all):
+            box.pack_forget()  # same rocket for every option (a settings-only question): pictures would be equal
+            return
         shown: dict = {}
         for k in keys:
             res = self._preview(k)
             if isinstance(res, str):
                 shown[k] = None
                 continue
-            hl = target_parts(rocket, res.design.parts, d.id)
+            hl = self._blue(d, k, res)
             part = self._dialog_part(d, res, hl)
             shown[k] = part if fin_choice and part is not None and part.fin is not None else (res.design, hl)
-        common = diff_box([ras_scene(*v) for v in shown.values() if isinstance(v, tuple)])
+        common = self._close_box([ras_scene(*v) for v in shown.values() if isinstance(v, tuple)])
 
         def cut(sc, zoomed: bool):
             sc.grid = None  # a cut-out: grid labels do not fit a thumbnail
-            return zoom(sc, common) if zoomed and common else sc
+            return zoom(sc, common, pad=0.15) if zoomed and common else sc
         w = max(100, min(170, 720 // len(keys) - 12))
         for i, k in enumerate(keys):
             v = shown[k]
@@ -633,6 +651,28 @@ class App:
             return None
         return f"{v:g}"
 
+    def _blue(self, d, key: str, res: ConversionResult) -> set[int]:
+        """The parts drawn blue for option `key`: those that differ from the other options. None for a question
+        that only changes settings (12-03: the nozzle question turned the BoatTail blue)."""
+        others = [r.design.parts for k, r in self.previews.items() if k != key and not isinstance(r, str)]
+        return changed_parts(res.design.parts, others)
+
+    @staticmethod
+    def _close_box(scenes: list) -> tuple[float, float, float, float] | None:
+        """Close-up box of the upper edge where the scenes differ, with a little of the parts
+        around it (half the local radius); None when the difference already spans much of the rocket (the whole view shows it)."""
+        box = diff_box(scenes)
+        if not box:
+            return None
+        x0, _, x1, _ = scenes[0].bounds()
+        if box[2] - box[0] > 0.4 * (x1 - x0) or box[3] - box[1] > 0.03 * (x1 - x0):
+            return None  # 12-04: a change this tall (tube fins added) is seen whole; a close-up only cuts it
+        size = 0.5 * box[3]  # half the radius there: the edge and a little either side
+        if box[2] - box[0] > 4 * size:
+            # a long run (the whole can 0.08 in narrower) would be a thin line: show where it starts
+            box = (box[0], box[1], box[0] + 2 * size, box[3])
+        return close_up(box, size)
+
     def _preview(self, key: str) -> ConversionResult | str:
         """The conversion with this option picked (or why it fails), worked out once per option and kept."""
         if key not in self.previews:
@@ -663,22 +703,53 @@ class App:
             ttk.Label(self.preview_box, text=res, wraplength=WRAP).pack(anchor="w")
             return
         rec = self._preview(d.recommended)
-        hl = target_parts(self.session.rocket, res.design.parts, d.id)
+        hl = self._blue(d, key, res)
 
         left = ttk.Frame(self.preview_box)  # packed after the dialog below, so a narrow window shrinks the drawing
 
-        self.drawing(left, lambda: ras_scene(res.design, hl), 230).pack(fill="both", expand=True)
-        same = not isinstance(rec, str) and rec.design.parts == res.design.parts
-        note = "Same geometry as recommended; settings marked * change." if same and key != d.recommended else \
-            "" if same else "Blue = parts this choice changes."
+        zoomed = []
+
+        def main():
+            # a small change (a 0.15 in ramp) on a long rocket: a close-up of where the options differ (12-04)
+            sc = ras_scene(res.design, hl)
+            alts = [ras_scene(r.design) for r in self.previews.values() if not isinstance(r, str)]
+            box = self._close_box(alts if len(alts) > 1 else [sc])
+            if box:
+                zoomed.append(zoom(sc, box, pad=0.15).view)
+            return sc
+        self.drawing(left, main, 230).pack(fill="both", expand=True)
+        if zoomed:
+            x0, _, x1, y1 = zoomed[0]
+
+            def where():
+                # the whole rocket, with the close-up's place boxed in red: where on the rocket this is
+                sc = ras_scene(res.design, hl)
+                sc.grid, sc.margin = None, (4, 6, 4, 6)
+                sc.add(Poly([(x0, 0), (x1, 0), (x1, y1), (x0, y1)], "#d00000", width=2))
+                return sc
+            self.drawing(left, where, 44).pack(fill="x", pady=(2, 0))
+        others = [r.design.parts for r in self.previews.values() if not isinstance(r, str)]
+        if hl:
+            note = "Blue = what this choice changes" + (" (close-up; red box = where)." if zoomed else ".")
+        elif any(o != res.design.parts for o in others):
+            note = "This choice leaves out what the other options draw in blue."  # 12-04: 'drop' said "same rocket"
+        else:
+            note = "Same rocket for every option: only the settings change."
         if note:
             ttk.Label(left, text=note, style="Dim.TLabel").pack(anchor="w")
         settings = design_settings(res)
+        alts = [design_settings(r) for r in self.previews.values() if not isinstance(r, str)]
+        # only the settings the options change (12-03: the same full list on every page was noise)
+        differ = {name for i, (name, v) in enumerate(settings)
+                  if name != "Parts" and any(i < len(a) and a[i][1] != v for a in alts)}
         changed = set()
         if not isinstance(rec, str):
             changed = {k for (k, v), (_, v0) in zip(settings, design_settings(rec)) if v != v0}
-        # the Parts list is the drawing in words: left out of the narrow panel
-        self.field_rows(self.settings_box, [r for r in settings if r[0] != "Parts"], changed).pack(anchor="w")
+        if differ:
+            self.field_rows(self.settings_box, [r for r in settings if r[0] in differ], changed).pack(anchor="w")
+            self.settings_box.pack(fill="x", pady=(8, 0))
+        else:
+            self.settings_box.pack_forget()
 
         # the RAS dialog of the part this choice is about, like opening it in RASAero II
         fin_choice = d.id.startswith(FIN_IDS)
@@ -723,7 +794,7 @@ class App:
         sb.pack(side="left", fill="y")
 
     def show_compare(self) -> None:
-        """OpenRocket next to RASAero II, the warnings and notes, and the log checkbox; Next saves."""
+        """The warnings and notes, OpenRocket next to RASAero II, and the log checkbox; Next saves."""
         s, res = self.session, self.final
         self._clear("compare", back=True, nxt=True, next_text="Save...")
         self.status.set("Compare, then save. Nothing is written yet.")
@@ -734,30 +805,6 @@ class App:
         b = ttk.LabelFrame(self.body, text="RASAero II (converted)", padding=4)
         b.pack(fill="both", expand=True, pady=(6, 0))
         self.drawing(b, lambda: ras_scene(res.design), 220).pack(fill="both", expand=True)
-
-        # The warnings are in the yellow box at the top; this table keeps only the info notes
-        infos = [i for i in res.issues.issues if i.level == "info"]
-        c = ttk.LabelFrame(self.body, text=f"Notes ({len(infos)}): exact or harmless conversions", padding=4)
-        c.pack(fill="both", expand=True, pady=(6, 0))
-        tv = ttk.Treeview(c, columns=("where", "note"), show="headings", height=4)
-        for col, w in (("where", 200), ("note", 860)):
-            tv.heading(col, text=col.capitalize())
-            tv.column(col, width=w, stretch=col == "note")
-        for i in infos:
-            tv.insert("", "end", values=(i.component, i.message))
-        # A Treeview row is one line, so about 1 note in 4 (up to ~220 chars) is cut off at the column edge:
-        # the selected note is shown in full, wrapped, under the table (packed first so it keeps its row)
-        full = ttk.Label(c, text="Select a note to read all of it here.", wraplength=1000, justify="left",
-                         foreground="#444")
-        full.pack(side="bottom", fill="x", pady=(4, 0))
-        tv.bind("<<TreeviewSelect>>", lambda _e: full.configure(
-            text="  ".join(f"{a}: {b}" for a, b in (tv.item(s, "values") for s in tv.selection()))))
-        c.bind("<Configure>", lambda e: full.configure(wraplength=max(e.width - 16, 200)))
-        sb = ttk.Scrollbar(c, orient="vertical", command=tv.yview)
-        tv.configure(yscrollcommand=sb.set)
-        tv.pack(side="left", fill="both", expand=True)
-        sb.pack(side="left", fill="y")
-        self.notes_tv, self.notes_full = tv, full  # for the wizard test
 
         # the save button is the big one at the bottom right; this row shows what was written (and ui2's extras)
         row = ttk.Frame(self.body)
@@ -770,29 +817,51 @@ class App:
                         variable=self.log_var).pack(side="left")
         ttk.Label(row, textvariable=self.saved_var, wraplength=850).pack(side="left", padx=8)
 
+    # user 12-03: one rectangle per item like OpenRocket's warning list: red = major / error, yellow = warning,
+    # grey = note. (fill, border, tag)
+    BOX = {"error": ("#f8d0d0", "#c0392b", "ERROR"), "major": ("#f8d0d0", "#c0392b", "MAJOR"),
+           "warn": ("#fff4c2", "#d9a400", "WARNING"), "info": ("#f2f2f2", "#b0b0b0", "NOTE")}
+
     def _not_transferred(self, issues) -> None:
-        """The yellow box of what does not transfer as drawn (errors, major changes, warnings), worst first, like
-        OpenRocket's export-issues dialog (user 11-30). Nothing is drawn when everything transfers."""
-        rank = {"error": 0, "major": 1, "warn": 2}
-        items = sorted((i for i in issues.issues if i.level in rank), key=lambda i: rank[i.level])
+        """Every warning and note, worst first, each in its own coloured box, in a short scrolling list."""
+        rank = {"error": 0, "major": 1, "warn": 2, "info": 3}
+        items = sorted(issues.issues, key=lambda i: rank[i.level])
+        self.issue_boxes = []  # (level, label) per box, for the tests and the screenshot checker
         if not items:
             return
-        box = tk.Frame(self.body, bg="#fff4c2", highlightbackground="#d9a400", highlightthickness=2)
-        box.pack(fill="x", pady=(0, 6))
-        tk.Label(box, text=f"⚠  Does not transfer as drawn ({len(items)}): read before using RASAero's numbers",
-                 bg="#fff4c2", fg="#5c4300", font=("TkDefaultFont", 10, "bold"), anchor="w").pack(fill="x", padx=6,
-                                                                                                    pady=(4, 0))
-        txt = tk.Text(box, height=min(len(items), 6), wrap="word", bg="#fff4c2", fg="#3d2d00", relief="flat",
-                      font=("TkDefaultFont", 9))
-        if len(items) > 4:  # wrapped lines make even 5 items overflow 6 rows: a bar shows there is more
-            sb = ttk.Scrollbar(box, orient="vertical", command=txt.yview)
-            txt.configure(yscrollcommand=sb.set)
-            sb.pack(side="right", fill="y", padx=(0, 6), pady=(2, 6))
+        n = {lv: sum(i.level == lv for i in items) for lv in rank}
+        head = ", ".join(f"{c} {w}" for c, w in ((n["error"] + n["major"], "major"), (n["warn"], "warnings"),
+                                                  (n["info"], "notes")) if c)
+        lf = ttk.LabelFrame(self.body, text=f"Warnings ({head})", padding=2)
+        lf.pack(fill="x", pady=(0, 6))
+        cv = tk.Canvas(lf, height=min(len(items), 6) * 27, highlightthickness=0)
+        inner = tk.Frame(cv)
+        win = cv.create_window(0, 0, window=inner, anchor="nw")
+        inner.bind("<Configure>", lambda _e: cv.configure(scrollregion=cv.bbox("all")))
+        cv.bind("<Configure>", lambda e: cv.itemconfigure(win, width=e.width))
+        if len(items) > 6:
+            sb = ttk.Scrollbar(lf, orient="vertical", command=cv.yview)
+            cv.configure(yscrollcommand=sb.set)
+            sb.pack(side="right", fill="y")
+            # the wheel scrolls the list while the pointer is over it
+            wheel = lambda e: cv.yview_scroll(-1 if e.delta > 0 else 1, "units")
+            for w in (cv, inner):
+                w.bind("<MouseWheel>", wheel)
+        cv.pack(side="left", fill="x", expand=True)
         for i in items:
-            tag = {"error": "ERROR  ", "major": "MAJOR  ", "warn": ""}[i.level]
-            txt.insert("end", f"• {tag}{i.component}: {i.message}\n")
-        txt.configure(state="disabled")  # read only, still selectable to copy
-        txt.pack(side="left", fill="x", expand=True, padx=(6, 0), pady=(2, 6))
+            fill, edge, tag = self.BOX[i.level]
+            box = tk.Frame(inner, bg=fill, highlightbackground=edge, highlightthickness=1)
+            box.pack(fill="x", pady=1, padx=1)
+            tk.Label(box, text=tag, bg=fill, fg=edge, width=8, anchor="w",
+                     font=("TkDefaultFont", 8, "bold")).pack(side="left", padx=(4, 0))
+            lab = tk.Label(box, text=f"{i.component}: {i.message}", bg=fill, anchor="w", justify="left",
+                           font=("TkDefaultFont", 9))
+            lab.pack(side="left", fill="x", expand=True, padx=(2, 4), pady=2)
+            box.bind("<Configure>", lambda e, l=lab: l.configure(wraplength=max(e.width - 90, 200)))
+            if len(items) > 6:
+                for w in (box, lab):
+                    w.bind("<MouseWheel>", wheel)
+            self.issue_boxes.append((i.level, lab))
 
     def save(self, out: str | Path | None = None) -> None:
         """Write the .CDX1 and its .log (same files as the command line)."""

@@ -5,7 +5,7 @@ Nothing here changes the conversion: the .CDX1 and .log are written by the same 
 every choice is still asked. The extras (each one method or a few lines in app.py, see docs/UI2_PLAN.md):
 
     1. Units drop-down     in / ft / mm / cm / m for drawing labels, part fields and the typed nozzle diameter
-    2. Progress            "Choice 3 of about 7" (the count if the rest are answered as recommended)
+    2. (removed 12-03: the "Choice 3 of about 7" guess read as if the tool did not know)
     3. Keyboard            Alt+Right next, Alt+Left back, Ctrl+O open, Ctrl+S save (on the compare page)
     4. Dimension table     OpenRocket vs RASAero II length, diameter, fin sets, stages on the compare page
     5. Save picture        both side views stacked into one PNG (for a report)

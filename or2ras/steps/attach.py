@@ -115,13 +115,11 @@ class AttachMixin:
         off, way = _in(abs(to - x)), "aft" if x < to else "forward"
         where = "ahead of" if x < to else "behind"
         choices = [
-            Choice("asdrawn", f"keep OpenRocket's position (leading edge {off:.2f} in {where} '{host.names[0]}')",
-                   "the real fin position; RAS runs it, but the RAS GUI blocks Save in this part's Edit dialog"),
-            Choice("shift", f"slide the fins {off:.2f} in {way} so {onto} is on '{host.names[0]}'",
-                   f"editable in the RAS GUI; the fins' lift moves {off:.2f} in {way}, and the CP with it"),
+            Choice("asdrawn", "Keep OpenRocket's position", f"exact ({off:.2f} in {where} it); RAS can't save it"),
+            Choice("shift", f"Slide them {off:.2f} in {way}", f"so {onto} is on it; editable in RAS"),
         ]
-        pick = self.ask("fin-onto-tube", comp.name, f"fins '{comp.name}' start off '{host.names[0]}'",
-                        "RAS puts fins only on a body tube or boattail, with the root leading edge on that part.",
+        pick = self.ask("fin-onto-tube", comp.name, f"Fins '{comp.name}' start off '{host.names[0]}'",
+                        "RAS needs the fins' front edge on their tube.",
                         choices, "asdrawn")
         if pick == "asdrawn":
             return x
@@ -247,8 +245,7 @@ class AttachMixin:
         if nearest.kind == "boattail" and parent_tube is not None:
             return self._fins_over_tail(comp, parent_tube, nearest)
         where = comp.parent.tag if comp.parent is not None else "?"
-        self.log.add("warn", comp.name, f"on a {where} in OpenRocket; RASAero only takes it on a tube, moved to "
-                                         f"'{nearest.names[0]}' (same axial position)", impact="minor")
+        self.log.add("warn", comp.name, f"moved from a {where} to '{nearest.names[0]}' (RAS needs a tube)", impact="minor")
         return nearest
 
     def _guide_size(self, comp: Comp) -> tuple[float, float] | None:

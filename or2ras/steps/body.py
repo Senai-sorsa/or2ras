@@ -198,21 +198,18 @@ class BodyMixin:
                 pick = self.ask(
                     "sleeve",
                     part.name,
-                    f"'{part.name}' sticks out of '{tube.name}' ({outer_d:.3f} in over a {tube_d:.3f} in tube)",
-                    "OpenRocket treats it as an inside part: drawn, but with no drag or lift. If it is really on "
-                    "the outside (a fin can or a band), RASAero needs it as part of the body.",
+                    f"'{part.name}' is wider than '{tube.name}' ({outer_d:.3f} in vs {tube_d:.3f} in)",
+                    "OpenRocket gives inside parts no drag. Is this one really on the outside (a fin can or band)?",
                     [
-                        Choice("outside",
-                               f"Outside: part of the body ({outer_d:.3f} in, {_in(part.length):.2f} in long)",
-                               "the real outline; how to write the step is asked next"),
-                        Choice("inside", f"Inside, as OpenRocket treats it (tube stays {tube_d:.3f} in)",
-                               "matches OpenRocket's numbers"),
+                        Choice("outside", "Outside: part of the body",
+                               f"{outer_d:.3f} in wide, {_in(part.length):.2f} in long"),
+                        Choice("inside", "Inside: leave it out", "same as OpenRocket"),
                     ],
                     "outside" if tube_like else "inside",
                 )
                 if pick == "inside":
-                    self.log.add("warn", part.name, f"sticks out of '{tube.name}' ({outer_d:.3f} in over "
-                                 f"{tube_d:.3f} in) but left out, as OpenRocket does", impact="drag+stability")
+                    self.log.add("warn", part.name, f"wider than '{tube.name}' but left out, as OpenRocket does",
+                                 impact="drag+stability")
                     continue
                 pieces = _cut_sleeve(pieces, tube, part, outer_d)
         return pieces
@@ -240,19 +237,12 @@ class BodyMixin:
             pick = self.ask(
                 "can-overlap",
                 group.name,
-                f"'{group.name}': {over / (te - le):.0%} of the fin root is on the wider '{name}' "
-                f"({nxt.fore_d:.3f} in), which starts {gap:.2f} in behind the leading edge",
-                "RASAero puts a fin set on one part. On the narrow tube in front, the fins overhang the wider part, "
-                "so no FinCan can hold them; on the wider part, it must reach the leading edge.",
+                f"Fins '{group.name}' are mostly on the wider '{name}'",
+                f"RAS puts fins on one part. '{name}' starts {gap:.2f} in behind their front edge.",
                 [
-                    Choice("extend",
-                           f"Widen '{name}' {gap:.2f} in forward to the fins' leading edge (FinCan / ramp asked next)",
-                           f"the fins sit on the wider part, as the design means; {gap:.2f} in of body is "
-                           f"{nxt.fore_d - piece.aft_d:.3f} in wider than drawn"),
-                    Choice("asdrawn",
-                           f"As drawn: fins on the {piece.aft_d:.3f} in tube, overhanging the wider part",
-                           "the outline as drawn; RAS takes the overhang's body diameter from the narrow tube, and a "
-                           "step ramp under the fins locks their Edit dialog in the RAS GUI"),
+                    Choice("extend", f"Move the start of '{name}' {gap:.2f} in forward",
+                           "fins on the wider part, as meant"),
+                    Choice("asdrawn", "Keep as drawn", "fins on the narrow tube; RAS can't edit them"),
                 ],
                 "extend",
             )
@@ -305,8 +295,7 @@ class BodyMixin:
                     "drop",
                 )
                 if pick == "drop":
-                    self.log.add("info", c.name, "base-drag-hack cone dropped: not airframe geometry (a cone hanging "
-                                                 "from the base by its tip)")
+                    self.log.add("info", c.name, "base-drag-hack cone dropped: not part of the airframe")
                     # Not on the rocket, so not part of its wetted area either
                     self.wet.pop()
                     continue

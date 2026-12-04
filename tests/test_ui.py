@@ -14,7 +14,7 @@ from or2ras.convert import convert_file
 from or2ras.decisions import Resolver
 from or2ras.issues import IssueLog
 from or2ras.ui.app.session import Session
-from or2ras.ui.app.wizard import decision_target, or_comps, target_parts
+from or2ras.ui.app.wizard import changed_parts, decision_target, or_comps, target_parts
 from or2ras.ui.orview import or_scene
 from or2ras.ui.rasview import fin_dialog_scene, fin_fields, nose_dialog_scene, part_fields, ras_scene
 
@@ -175,19 +175,13 @@ def test_wizard_walks_to_save(tk_root, tmp_path):
     assert app.page == "ready" and seen == app.session.asked()
     app.show_compare()
     assert app.page == "compare"
-    # The yellow box at the top lists what does not transfer (user 11-30), here the unknown nozzle exits
-    import tkinter as tk
-    box = app.body.winfo_children()[0]
-    assert isinstance(box, tk.Frame) and box.cget("bg") == "#fff4c2"
-    shown = next(w for w in box.winfo_children() if isinstance(w, tk.Text)).get("1.0", "end")
-    assert "nozzle exit diameter unknown" in shown
-    # Notes rows are one line and long ones get cut off: selecting one shows its whole text under the table
-    tv = app.notes_tv
-    last = tv.get_children()[-1]
-    tv.selection_set(last)
-    tv.update()
-    where, note = tv.item(last, "values")
-    assert app.notes_full.cget("text") == f"{where}: {note}"
+    # user 12-03: every warning and note in its own box, worst first; a warning box is yellow
+    levels = [lv for lv, _ in app.issue_boxes]
+    order = {"error": 0, "major": 1, "warn": 2, "info": 3}
+    assert levels == sorted(levels, key=order.get) and len(levels) == len(app.final.issues.issues)
+    warn = [lab for lv, lab in app.issue_boxes if lv == "warn"]
+    assert any("nozzle exit diameter unknown" in lab.cget("text") for lab in warn)
+    assert warn[0].cget("bg") == "#fff4c2"
     # saving over the .ork itself is refused
     app.save(path)
     assert "overwrite" in app.saved_var.get()
@@ -345,7 +339,8 @@ def test_wizard_options_pictures_and_custom_cone(tk_root, tmp_path):
     scenes = [ras_scene(app._preview(k).design) for k in ("ramp15", "ramp30")]
     x0, y0, x1, y1 = diff_box(scenes)
     assert x0 == pytest.approx(fc.location - rise / math.tan(math.radians(15)), abs=1e-3)
-    assert x1 == pytest.approx(fc.location - rise / math.tan(math.radians(30)), abs=1e-3) and y1 == pytest.approx(fc.inside_diameter / 2, abs=1e-3)
+    assert x1 == pytest.approx(fc.location, abs=1e-3) and y1 == pytest.approx(fc.diameter / 2, abs=1e-3)
+    assert y0 == pytest.approx(fc.inside_diameter / 2, abs=1e-3)
 
 
 def test_wizard_fin_shape_takes_a_typed_tip_chord(tk_root, tmp_path):
@@ -437,3 +432,15 @@ def test_wizard_ramp_length_shows_the_held_ramp(tk_root, tmp_path):
     app.choice_var.set("#custom")
     app.update_preview()
     assert app.length_var.get() == "2.953"
+
+
+def test_changed_parts_marks_only_what_an_option_changes():
+    """Blue in the preview = the parts that differ between the options; the source label alone is no change."""
+    import dataclasses
+
+    parts = _recommended(EXAMPLES[0]).design.parts
+    assert changed_parts(parts, [parts]) == set()
+    assert changed_parts(parts, [[dataclasses.replace(p, source="x") for p in parts]]) == set()
+    other = list(parts)
+    other[0] = dataclasses.replace(parts[0], length=parts[0].length + 1.0)
+    assert changed_parts(parts, [other]) == {0}

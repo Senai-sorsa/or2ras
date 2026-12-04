@@ -198,7 +198,7 @@ def test_tiny_fin_overhang_before_a_booster_kept_or_snapped():
     fin2 = convert_file(f, Resolver("recommended", {key: "flush"}), log2).design.parts[2].fin
     assert fin2.location == fin2.chord
     assert not [i for i in log2.issues if i.component.startswith("RAS GUI")]
-    assert any("flush with the aft end" in i.message and i.level == "warn" for i in log2.issues)
+    assert any("forward (flush)" in i.message and i.level == "warn" for i in log2.issues)
 
 
 def test_large_overhang_is_not_offered_flush():
@@ -270,7 +270,7 @@ def test_overhang_onto_a_finless_tube_is_a_trap():
     """G20 (12-03 RAS GUI, Nimitz part 5): a root overhanging onto the finless tube behind locks OK even when it ends
     on that tube; fins flush with their tube's aft end do not"""
     over = RasFin(4, 6, 4, 3, 3, 0.2, 4)  # chord 6, Location 4: 2 in overhang
-    assert any("2.0000 in onto this tube" in t and "G20" in t for t in traps(N(), T(fin=over), T(3)))
+    assert any("2.0000 in onto it" in t for t in traps(N(), T(fin=over), T(3)))
     assert not any("G20" in t for t in traps(N(), T(fin=F), T(3)))
     assert not any("G20" in t for t in traps(N(), T(fin=over), T(1), B(fin=F)))  # G17's case
     assert bad(N(), T(fin=over), T(3)) == []

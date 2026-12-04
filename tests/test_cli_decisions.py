@@ -135,7 +135,7 @@ def test_cli_log_records_every_issue_choice_and_part(tmp_path, ex, monkeypatch):
     out = tmp_path / "o.CDX1"
     assert cli.main([str(ex), "-o", str(out)]) in (0, 1)
     log = (tmp_path / "o.log").read_text(encoding="utf-8")
-    flat = " ".join(t for t in log.split() if t != "!!")  # drop the box border that starts each boxed line
+    flat = " ".join(t for t in log.split() if t != "|")  # drop the box sides around each warning
     from or2ras.convert import convert_file
     res = convert_file(ex, Resolver("recommended", {"turbulence": "off"}))
     for i in res.issues.issues:  # every simplification / inaccuracy / drop, verbatim

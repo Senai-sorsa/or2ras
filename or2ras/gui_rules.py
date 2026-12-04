@@ -180,11 +180,10 @@ def _overhang_rules(i: int, ps: list[RasPart]) -> list[str]:
         overhang = _overhang(previous)
         if overhang > EPS:
             message = (
-                f"{tag}: behind {previous.kind} fins overhanging {overhang:.4f} in: opens and runs, but OK in "
-                "those fins' Edit dialog stays disabled until the overhang is 0"
+                f"{tag}: {previous.kind} fins overhanging {overhang:.4f} in: RAS runs it but can't save those fins"
             )
             if part.kind == "Transition":
-                message += "; RAS takes the overhang's body diameter from the tube, not the transition"
+                message += " (it uses the tube's diameter there)"
             traps.append(message)
 
     # Fins overhanging onto the finless BodyTube right behind, ending on it: OK locks there too (G20, RAS GUI
@@ -194,8 +193,8 @@ def _overhang_rules(i: int, ps: list[RasPart]) -> list[str]:
         overhang = _overhang(previous)
         if EPS < overhang <= part.length + EPS:
             traps.append(
-                f"{tag}: behind {previous.kind} fins overhanging {overhang:.4f} in onto this tube: opens and runs, "
-                "but OK in those fins' Edit dialog stays disabled until the overhang is 0 (RAS_GEOMETRY_QUESTIONS G20)"
+                f"{tag}: {previous.kind} fins overhanging {overhang:.4f} in onto it: RAS runs it but can't save "
+                "those fins"  # RAS_GEOMETRY_QUESTIONS G20
             )
 
     # The same overhang can reach across short finless tubes into a Transition or Booster (audit C7.5).

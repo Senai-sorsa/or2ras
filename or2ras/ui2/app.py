@@ -151,20 +151,6 @@ class App2(App):
         names = {a: b for (a, _), (b, _) in zip(rows, conv)}
         return field_rows(parent, conv, {names.get(c, c) for c in changed})
 
-    # ------------------------------------------------------------------ extra 2: progress
-
-    def update_preview(self) -> None:
-        """Version 1's preview, plus "Choice n of about m" in the status line."""
-        super().update_preview()
-        d = self.pending.decision
-        rec = self.previews.get(d.recommended)
-        if rec is None or isinstance(rec, str) or not self.status.get().startswith("Choice"):
-            return
-        # questions the conversion asks if the rest are answered as recommended (later answers can change it)
-        total = sum(1 for x in rec.decisions if x.asked or x.numeric)
-        n = self.session.asked() + 1
-        self.status.set(f"Choice {n} of about {max(total, n)}")
-
     # ------------------------------------------------------------------ extras 4-6: compare page
 
     def show_compare(self) -> None:

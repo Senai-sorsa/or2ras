@@ -46,7 +46,7 @@ def test_weight_cg_converted_and_engine_left_blank():
     r = run(one(flight()))
     s = r.design.simulation
     assert s["SustainerEngine"] == "" and "<SustainerEngine>" not in r.xml  # RAS's reader rejects an empty one
-    assert any("engines left blank" in m for m in msgs(r, "info"))
+    assert any("motors are not converted" in m for m in msgs(r, "warn"))
     assert s["SustainerLaunchWt"] == pytest.approx(1.5 * 2.20462262)
     assert s["SustainerCG"] == pytest.approx(0.8 / 0.0254)
     assert (s["IncludeBooster1"], s["IncludeBooster2"]) == ("False", "False")
@@ -54,7 +54,7 @@ def test_weight_cg_converted_and_engine_left_blank():
     back = read_string(r.xml).simulation  # round trip through the writer
     assert back["SustainerCG"] == pytest.approx(s["SustainerCG"])
     why = next(d.why for d in r.decisions if d.id == "nozzle:sustainer")
-    assert "mount inside" in why  # the mount size is shown as a hint, never recommended
+    assert "must fit the" in why  # the base size is shown as a limit, never recommended
 
 
 def test_openrocket_26_11_column_keys_read_like_24_12_names():
@@ -173,7 +173,7 @@ def test_openrocket_26_11_nozzle_exit_is_taken_from_the_motor():
     r = _no_answer(doc(stage(nose() + _nozzle_tube({"A": 0.02})), sim=flight()))
     assert r.design.sustainer_nozzle == pytest.approx(0.02 / 0.0254)
     d = next(d for d in r.decisions if d.id == "nozzle:sustainer")
-    assert d.suggested and d.chosen == d.suggested and "OpenRocket's motor configuration" in d.why
+    assert d.suggested and d.chosen == d.suggested and "OpenRocket's motor setup" in d.why
     assert not any("nozzle exit diameter unknown" in m for m in msgs(r, "warn"))
     # a typed answer still wins over the file's value
     r = _no_answer(doc(stage(nose() + _nozzle_tube({"A": 0.02})), sim=flight()), {"nozzle:sustainer": "0.5"})
