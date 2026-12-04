@@ -449,6 +449,7 @@ class App:
         self.choice_var = tk.StringVar(value=self.prefill.pop(d.id, d.recommended))
         self.number_var = tk.StringVar()
         self.previews: dict[str, ConversionResult | str] = {}
+        self.radios: dict[str, tk.Radiobutton] = {}
         if d.numeric:
             # a number question: unknown (its only listed choice) or a value up to the limit
             given = self.choice_var.get()
@@ -474,14 +475,16 @@ class App:
             for c in d.choices:
                 text = c.label + ("  (recommended)" if c.key == d.recommended else "")
                 # classic tk radio: ttk's cannot wrap, and a long fin label was cut off at the panel edge
-                tk.Radiobutton(q, text=text, value=c.key, variable=self.choice_var, command=self.update_preview,
-                               wraplength=PANEL - 24, justify="left", anchor="w").pack(anchor="w", fill="x", pady=1)
+                rb = tk.Radiobutton(q, text=text, value=c.key, variable=self.choice_var, command=self.update_preview,
+                                    wraplength=PANEL - 24, justify="left", anchor="w")
+                rb.pack(anchor="w", fill="x", pady=1)
+                self.radios[c.key] = rb
             if d.custom:
                 self._custom_row(q, d)
         # only the selected option's detail is shown (less text per page, user 12-01)
         self.detail_var = tk.StringVar()
-        ttk.Label(q, textvariable=self.detail_var, style="Dim.TLabel", wraplength=PANEL - 20).pack(
-            anchor="w", padx=(20, 0), pady=(4, 0))
+        self.detail_label = ttk.Label(q, textvariable=self.detail_var, style="Dim.TLabel", wraplength=PANEL - 20)
+        self.detail_label.pack(anchor="w", padx=(20, 0), pady=(0, 4))
         self.settings_box = ttk.LabelFrame(panel, text="RASAero II settings", padding=6)
         self.settings_box.pack(fill="x", pady=(8, 0))
 
@@ -698,6 +701,8 @@ class App:
         self._options(d, key)
         picked = next((c for c in d.choices if c.key == key), None)
         self.detail_var.set(picked.detail if picked else "")
+        if key in self.radios:  # newbie review 12-04: under its own option, not under the last one
+            self.detail_label.pack_configure(after=self.radios[key])
         res = self._preview(key)
         if isinstance(res, str):
             ttk.Label(self.preview_box, text=res, wraplength=WRAP).pack(anchor="w")

@@ -1,5 +1,21 @@
 # or2ras: OpenRocket → RASAero II converter
 
+## Start here (new to the project)
+
+1. Python 3.10+. The converter and the window need nothing else (stdlib + tkinter).
+   For the tests: `python -m venv .venv` then `.venv/Scripts/pip install pytest hypothesis`.
+2. Run it: `.venv/Scripts/python -m or2ras rocket.ork` opens the window. Pick an answer for each choice
+   (the recommended one is marked), check the compare page, then save the `.CDX1`.
+3. Test it: `.venv/Scripts/python -m pytest -q` (about 2 minutes).
+4. Screenshot every page of the window: `.venv/Scripts/python -m tools.uicheck.check [rocket.ork]`
+   (shots and `report.md` under `logs/ui_checks/<date>/`; flags long lines and changes too small to see).
+
+Which notes to read: this README, then `ISSUES.md` (what is open now). `PROGRESS.md` is the detailed history,
+`RAS_QUESTIONS.md` / `RAS_GEOMETRY_QUESTIONS.md` the probed RASAero facts behind each rule. `HANDOFF*.md` and
+`DEMO.md` are old session briefs (history only).
+
+Note: the installed `or2ras` script (pyproject) is the typed command line; `python -m or2ras` is the window.
+
 **Main command: the window.**
 
 ```
@@ -10,7 +26,7 @@ python -m or2ras rocket.ork       # open the window with this rocket loaded
 The window (tkinter, no extra installs): open an `.ork`, see OpenRocket's side view, step through the questions with
 a RAS-style preview of each option (the RAS Fins dialog for fin questions), then the compare page shows OpenRocket vs
 the final RASAero drawing side by side plus a size table, and saves the `.CDX1` + `.log`. Extras: units drop-down,
-"Choice n of about N", keyboard shortcuts (Alt+Right/Left, Ctrl+O, Ctrl+S), save picture, open folder.
+keyboard shortcuts (Alt+Right/Left, Ctrl+O, Ctrl+S), save picture, open folder.
 `python -m or2ras.ui [rocket.ork]` opens the older version 1 window.
 
 **Typed command line: `python -m or2ras.type`** (same questions, same files):
@@ -140,7 +156,7 @@ Items that never matter for aero in either direction: internals, recovery, mass 
 | `nose.py`, `fins.py`, `finish.py` | geometry and roughness |
 | `cdx1.py` | RAS writer and reader |
 | `decisions.py`, `issues.py` | choices and warnings |
-| `convlog.py`, `cli.py` | output: conversion log, command line |
+| `convlog.py`, `cli.py`, `type.py` | output: conversion log, typed command line (`type.py` is its `python -m or2ras.type` entry) |
 | `gui_rules.py` | RASAero II GUI geometry rules checked on the finished design: violations (RAS refuses, changes or miscomputes it) and edit traps (opens fine, but an Edit dialog locks) |
 | `ui/` | the window, version 1 (`python -m or2ras.ui`): `draw` (drawing backends), `orview` (OpenRocket side view), `rasview` (RAS drawing and part dialogs), `app` (wizard, step-by-step session, screenshots) |
 | `ui2/` | the window, version 2 (`python -m or2ras`, the main command): the same wizard plus units, progress, shortcuts, size table, save picture, open folder; the conversion is unchanged |
